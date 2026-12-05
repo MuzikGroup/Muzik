@@ -204,6 +204,7 @@ import com.muzikgroup.music.playback.queues.YouTubeQueue
 import com.muzikgroup.music.playback.queues.YouTubePlaylistQueue
 import com.muzikgroup.music.playback.queues.filterExplicit
 import com.muzikgroup.music.playback.queues.filterVideoSongs
+import com.muzikgroup.music.playback.queues.normalizeMediaItemIndex
 import com.muzikgroup.music.constants.LoudnessLevel
 import com.muzikgroup.music.constants.LoudnessLevelKey
 import com.muzikgroup.music.utils.CoilBitmapLoader
@@ -1811,29 +1812,27 @@ class MusicService :
                 queueTitle = initialStatus.title
             }
             if (initialStatus.items.isEmpty()) return@launch
+            val safeMediaItemIndex = normalizeMediaItemIndex(
+                initialStatus.mediaItemIndex,
+                initialStatus.items.size,
+            )
             // Track original queue size for shuffle playlist first feature
             originalQueueSize = initialStatus.items.size
             if (queue.preloadItem != null) {
                 player.addMediaItems(
                     0,
-                    initialStatus.items.subList(0, initialStatus.mediaItemIndex),
+                    initialStatus.items.subList(0, safeMediaItemIndex),
                 )
                 player.addMediaItems(
                     initialStatus.items.subList(
-                        initialStatus.mediaItemIndex + 1,
+                        safeMediaItemIndex + 1,
                         initialStatus.items.size,
                     ),
                 )
             } else {
                 player.setMediaItems(
                     initialStatus.items,
-                    if (initialStatus.mediaItemIndex >
-                        0
-                    ) {
-                        initialStatus.mediaItemIndex
-                    } else {
-                        0
-                    },
+                    safeMediaItemIndex,
                     initialStatus.position,
                 )
                 player.prepare()

@@ -59,3 +59,18 @@ fun List<MediaItem>.filterVideoSongs(disableVideos: Boolean = false) =
     } else {
         this
     }
+
+/**
+ * Keeps a persisted or filtered queue position inside the current queue.
+ *
+ * Queue contents can change between sessions (for example after filtering
+ * explicit/video items or refreshing a remote playlist). A stale index must
+ * never be allowed to reach Media3 list/subList operations.
+ */
+fun normalizeMediaItemIndex(index: Int, itemCount: Int): Int =
+    when {
+        itemCount <= 0 -> 0
+        index < 0 -> 0
+        index >= itemCount -> itemCount - 1
+        else -> index
+    }
