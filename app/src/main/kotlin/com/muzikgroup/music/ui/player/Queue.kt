@@ -335,7 +335,10 @@ fun Queue(
                     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
                     PlayerQueueButton(
                         icon = R.drawable.shuffle,
-                        contentDescription = stringResource(R.string.shuffle),
+                        contentDescription =
+                            stringResource(
+                                if (shuffleModeEnabled) R.string.action_shuffle_on else R.string.action_shuffle_off,
+                            ),
                         onClick = {
                             playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                         },
@@ -421,7 +424,7 @@ fun Queue(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.more_vert),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.more_options),
                             modifier = Modifier.size(iconSize),
                             tint = iconButtonColor,
                         )
