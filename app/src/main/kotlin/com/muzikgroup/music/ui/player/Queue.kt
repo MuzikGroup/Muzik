@@ -298,6 +298,7 @@ fun Queue(
 
                     PlayerQueueButton(
                         icon = R.drawable.queue_music,
+                        contentDescription = stringResource(R.string.queue),
                         onClick = { state.expandSoft() },
                         isActive = false,
                         shape = queueShape,
@@ -311,6 +312,7 @@ fun Queue(
 
                     PlayerQueueButton(
                         icon = R.drawable.bedtime,
+                        contentDescription = stringResource(R.string.sleep_timer),
                         onClick = {
                             if (sleepTimerEnabled) {
                                 playerConnection.service.sleepTimer?.clear()
@@ -333,6 +335,7 @@ fun Queue(
                     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
                     PlayerQueueButton(
                         icon = R.drawable.shuffle,
+                        contentDescription = stringResource(R.string.shuffle),
                         onClick = {
                             playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                         },
@@ -349,6 +352,7 @@ fun Queue(
 
                     PlayerQueueButton(
                         icon = R.drawable.lyrics,
+                        contentDescription = stringResource(R.string.lyrics),
                         onClick = { onToggleLyrics() },
                         isActive = showInlineLyrics,
                         shape = middleShape,
@@ -367,6 +371,14 @@ fun Queue(
                                 Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
                                 else -> R.drawable.repeat
                             },
+                        contentDescription =
+                            stringResource(
+                                when (repeatMode) {
+                                    Player.REPEAT_MODE_ALL -> R.string.repeat_mode_all
+                                    Player.REPEAT_MODE_ONE -> R.string.repeat_mode_one
+                                    else -> R.string.repeat_mode_off
+                                },
+                            ),
                         onClick = {
                             playerConnection.player.toggleRepeatMode()
                         },
@@ -1271,6 +1283,7 @@ fun Queue(
 @Composable
 private fun PlayerQueueButton(
     icon: Int,
+    contentDescription: String,
     onClick: () -> Unit,
     isActive: Boolean,
     enabled: Boolean = true,
@@ -1339,7 +1352,7 @@ private fun PlayerQueueButton(
             val finalTint = if (enabled) baseTint else baseTint.copy(alpha = 0.5f)
             Icon(
                 painter = painterResource(id = icon),
-                contentDescription = null,
+                contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),
                 tint = finalTint,
             )
