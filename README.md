@@ -25,6 +25,8 @@
 
 </div>
 
+> **Trust and privacy:** Review Muzik's [security policy](SECURITY.md) and [privacy/data-flow documentation](docs/privacy.md) before enabling account sync, downloads, microphone recognition, casting, or Listen Together.
+
 > [!IMPORTANT]
 > **Sponsor the project** — Muzik is free, open source, and built with love. If it makes your day, [**buy us a soda**](https://buymesoda.com/lllcuDCr25N1a1peiKOCl22Oaf13). Every contribution keeps development alive.
 
