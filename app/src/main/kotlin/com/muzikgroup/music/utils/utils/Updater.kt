@@ -7,6 +7,7 @@ package com.muzikgroup.music.utils
 
 import com.muzikgroup.music.BuildConfig
 import io.ktor.client.HttpClient
+import io.ktor.client.request.header
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,12 @@ object Updater {
 
     private val VERSION_IN_TEXT = Regex("""[0-9]+\.[0-9]+\.[0-9]+""")
 
+    private fun apiRequest(url: String) = client.get(url) {
+        header("Accept", "application/vnd.github+json")
+        header("User-Agent", "Muzik-Updater/${BuildConfig.VERSION_NAME}")
+        header("X-GitHub-Api-Version", "2022-11-28")
+    }
+
     /**
      * Extracts a bare MAJOR.MINOR.PATCH version from a release title such as
      * "Muzik v8.1.1", falling back to the tag name. Everything downstream
@@ -136,6 +143,42 @@ object Updater {
     }
 
     /**
+     * Parses one GitHub release object. GitHub returns a different JSON shape
+     * for API errors (for example rate limits and 404s), so never use
+     * JSONObject.getString for required release fields without explaining the
+     * actual API failure to the user.
+     */
+    internal fun parseRelease(json: JSONObject): ReleaseInfo {
+        val tagName = json.optString("tag_name").trim()
+        if (tagName.isEmpty() || tagName == "null") {
+            val apiMessage = json.optString("message").trim()
+            val status = json.optString("status").trim()
+            val detail = buildString {
+                if (apiMessage.isNotEmpty() && apiMessage != "null") append(apiMessage)
+                if (status.isNotEmpty() && status != "null") {
+                    if (isNotEmpty()) append(" ")
+                    append("(HTTP ").append(status).append(")")
+                }
+            }
+            throw IllegalStateException(
+                if (detail.isNotEmpty()) {
+                    "GitHub could not provide the latest Muzik release: $detail"
+                } else {
+                    "GitHub returned an invalid release response (missing tag_name)"
+                },
+            )
+        }
+
+        return ReleaseInfo(
+            tagName = tagName,
+            versionName = parseVersionName(json.optString("name"), tagName),
+            description = json.optString("body"),
+            releaseDate = json.optString("published_at"),
+            assets = parseAssets(json.optJSONArray("assets") ?: JSONArray()),
+        )
+    }
+
+    /**
      * Fetch latest release from GitHub API
      */
     suspend fun getLatestRelease(forceRefresh: Boolean = false): Result<ReleaseInfo> =
@@ -146,17 +189,8 @@ object Updater {
                     return@runCatching cachedReleaseInfo!!
                 }
                 
-                val response = client.get("$GITHUB_API_BASE/releases/latest")
-                    .bodyAsText()
-                val json = JSONObject(response)
-                
-                val releaseInfo = ReleaseInfo(
-                    tagName = json.getString("tag_name"),
-                    versionName = parseVersionName(json.optString("name"), json.getString("tag_name")),
-                    description = json.optString("body"),
-                    releaseDate = json.getString("published_at"),
-                    assets = parseAssets(json.getJSONArray("assets"))
-                )
+                val response = apiRequest("$GITHUB_API_BASE/releases/latest").bodyAsText()
+                val releaseInfo = parseRelease(JSONObject(response))
                 
                 cachedReleaseInfo = releaseInfo
                 lastCheckTime = System.currentTimeMillis()
@@ -179,8 +213,7 @@ object Updater {
                 var hasMore = true
                 
                 while (hasMore && page <= 10) { // Limit to 10 pages
-                    val response = client.get("$GITHUB_API_BASE/releases?page=$page&per_page=30")
-                        .bodyAsText()
+                    val response = apiRequest("$GITHUB_API_BASE/releases?page=$page&per_page=30").bodyAsText()
                     val json = JSONArray(response)
                     
                     if (json.length() == 0) {
@@ -189,14 +222,7 @@ object Updater {
                     }
                     
                     for (i in 0 until json.length()) {
-                        val releaseObj = json.getJSONObject(i)
-                        releases.add(ReleaseInfo(
-                            tagName = releaseObj.getString("tag_name"),
-                            versionName = parseVersionName(releaseObj.optString("name"), releaseObj.getString("tag_name")),
-                            description = releaseObj.optString("body"),
-                            releaseDate = releaseObj.getString("published_at"),
-                            assets = parseAssets(releaseObj.getJSONArray("assets"))
-                        ))
+                        releases.add(parseRelease(json.getJSONObject(i)))
                     }
                     
                     page++
@@ -213,21 +239,14 @@ object Updater {
     suspend fun getLatestKmpRelease(): Result<ReleaseInfo?> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val releases = JSONArray(client.get(KMP_RELEASES_URL).bodyAsText())
+                val releases = JSONArray(apiRequest(KMP_RELEASES_URL).bodyAsText())
 
                 for (i in 0 until releases.length()) {
                     val release = releases.getJSONObject(i)
                     val assets = parseAssets(release.getJSONArray("assets"))
                     if (assets.none { it.name == KMP_APK_NAME }) continue
 
-                    val tagName = release.getString("tag_name")
-                    return@runCatching ReleaseInfo(
-                        tagName = tagName,
-                        versionName = parseVersionName(release.optString("name"), tagName),
-                        description = release.optString("body"),
-                        releaseDate = release.getString("published_at"),
-                        assets = assets,
-                    )
+                    return@runCatching parseRelease(release).copy(assets = assets)
                 }
 
                 null
