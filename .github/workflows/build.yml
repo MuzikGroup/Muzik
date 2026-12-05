@@ -13,8 +13,7 @@ on:
       - ".github/ISSUE_TEMPLATE/**"
 
 permissions:
-  contents: write
-  discussions: write
+  contents: read
 
 jobs:
   build_release:
