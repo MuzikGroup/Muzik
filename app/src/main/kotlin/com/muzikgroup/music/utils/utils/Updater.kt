@@ -76,7 +76,7 @@ object Updater {
 
     private val VERSION_IN_TEXT = Regex("""[0-9]+\.[0-9]+\.[0-9]+""")
 
-    private fun apiRequest(url: String) = client.get(url) {
+    private suspend fun apiRequest(url: String) = client.get(url) {
         header("Accept", "application/vnd.github+json")
         header("User-Agent", "Muzik-Updater/${BuildConfig.VERSION_NAME}")
         header("X-GitHub-Api-Version", "2022-11-28")
