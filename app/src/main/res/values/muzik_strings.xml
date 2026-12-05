@@ -62,7 +62,6 @@
     <string name="link_copied">Link copied to clipboard</string>
     <string name="starting_radio">Starting radio…</string>
     <string name="now_playing">Now Playing</string>
-    <string name="lyrics">Lyrics</string>
     <string name="close">Close</string>
     <string name="hide_player_thumbnail">Hide player thumbnail</string>
     <string name="hide_player_thumbnail_desc">Replace the album artwork with the app logo in the player</string>
@@ -921,7 +920,6 @@
     <string name="close_chip">Close</string>
     <string name="switch_to_list_view">Switch to list view</string>
     <string name="switch_to_grid_view">Switch to grid view</string>
-    <string name="more_options">More options</string>
     <!-- Loudness Level -->
     <string name="loudness_level">Loudness level</string>
     <string name="loudness_level_aggressive">Aggressive (-7 dB)</string>
