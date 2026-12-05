@@ -29,6 +29,16 @@ class AudioOutputTest {
     }
 
     @Test
+    fun includesNonStandardSystemRoutesAfterPreferredRoutes() {
+        val pipewireDesktop = mixer("PipeWire Desktop Output")
+
+        assertEquals(
+            listOf(systemDefault, pulse, pipewireDesktop, null),
+            audioOutputMixers("Linux", null, listOf(pipewireDesktop, pulse, systemDefault)),
+        )
+    }
+
+    @Test
     fun retriesBusyDevicesWithBackoffAndClosesFailedLines() {
         var attempts = 0
         var closed = 0

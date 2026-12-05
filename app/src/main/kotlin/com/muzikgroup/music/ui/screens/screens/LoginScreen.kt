@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +86,7 @@ fun LoginScreen(navController: NavController) {
             YouTube
                 .accountInfo()
                 .onSuccess { info ->
-                    Timber.d("Login: Successfully logged in as ${info.name}, restarting app...")
+                    Timber.d("Login: Successfully logged in as ${info.name}; preserving active playback")
 
                     // Clean up WebView
                     webView?.apply {
@@ -97,10 +96,9 @@ fun LoginScreen(navController: NavController) {
                         clearFormData()
                     }
 
-                    // Save ALL credentials atomically to DataStore, then restart the app.
-                    // This replicates the exact token login pattern (saveTokenAndRestart) that
-                    // works reliably: write atomically, then start the
-                    // launch intent and exit the process so all services reinitialize cleanly.
+                    // Save all credentials atomically. Do not restart the process here: the
+                    // playback service is independent of the login WebView and must survive
+                    // authentication changes without losing the current queue and position.
                     val saved = withContext(Dispatchers.IO) {
                         context.safeDataStoreEdit { settings ->
                             settings[InnerTubeCookieKey] = currentCookie
@@ -118,12 +116,7 @@ fun LoginScreen(navController: NavController) {
                         return@onSuccess
                     }
 
-                    withContext(Dispatchers.Main) {
-                        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        context.startActivity(intent)
-                        Runtime.getRuntime().exit(0)
-                    }
+                    withContext(Dispatchers.Main) { onClose() }
                 }.onFailure {
                     Timber.e(it, "Login: Authentication validation failed after manual close")
                     reportException(it)

@@ -6,10 +6,10 @@
 package com.muzikgroup.music.viewmodels
 
 import android.content.Context
-import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.muzikgroup.music.App
+import com.muzikgroup.innertube.YouTube
 import com.muzikgroup.music.constants.AccountChannelHandleKey
 import com.muzikgroup.music.constants.AccountEmailKey
 import com.muzikgroup.music.constants.AccountNameKey
@@ -87,13 +87,8 @@ class AccountSettingsViewModel @Inject constructor(
         onCookieChange("")
     }
 
-    /**
-     * Save token credentials atomically to DataStore, then restart the app.
-     * This ensures all writes complete before the process is killed,
-     * preventing the race condition where Runtime.exit(0) kills the process
-     * before async DataStore coroutines finish writing.
-     */
-    fun saveTokenAndRestart(
+    /** Save token credentials atomically without restarting the playback service. */
+    fun saveToken(
         context: Context,
         cookie: String,
         visitorData: String,
@@ -112,15 +107,13 @@ class AccountSettingsViewModel @Inject constructor(
                 settings[AccountChannelHandleKey] = accountChannelHandle
             }
             if (!saved) {
-                Timber.e("saveTokenAndRestart: DataStore write failed — skipping restart to avoid losing credentials")
+                Timber.e("saveToken: DataStore write failed")
                 return@launch
             }
-            withContext(Dispatchers.Main) {
-                val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                context.startActivity(intent)
-                Runtime.getRuntime().exit(0)
-            }
+            YouTube.cookie = cookie
+            YouTube.visitorData = visitorData
+            YouTube.dataSyncId = dataSyncId
+            YouTube.useLoginForBrowse = true
         }
     }
 }
