@@ -8,7 +8,11 @@ package com.muzikgroup.music
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import coil3.ImageLoader
@@ -20,6 +24,9 @@ import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.muzikgroup.innertube.YouTube
 import com.muzikgroup.innertube.models.ArtistConjunctions
 import com.muzikgroup.innertube.models.YouTubeLocale
@@ -36,6 +43,7 @@ import com.muzikgroup.music.utils.cipher.CipherDeobfuscator
 import com.muzikgroup.music.utils.dataStore
 import com.muzikgroup.music.utils.safeDataStoreEdit
 import com.muzikgroup.music.utils.reportException
+import com.muzikgroup.music.utils.Updater
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +128,34 @@ class App :
             }
 
             observeSettingsChanges()
+        }
+
+        applicationScope.launch(Dispatchers.IO) {
+            delay(30_000)
+            while (true) {
+                runCatching {
+                    val settings = dataStore.data.first()
+                    if (settings[CheckForUpdatesKey] != false && settings[UpdateNotificationsEnabledKey] != false) {
+                        Updater.checkForUpdate(forceRefresh = true).getOrNull()?.let { (release, hasUpdate) ->
+                            if (release != null && hasUpdate && Updater.getDownloadUrlForCurrentVariant(release) != null && settings[LastNotifiedUpdateTagKey] != release.tagName) {
+                                val pending = PendingIntent.getActivity(this@App, 1001, Intent(this@App, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                val notification = NotificationCompat.Builder(this@App, "updates")
+                                    .setSmallIcon(R.drawable.update)
+                                    .setContentTitle(getString(R.string.update_available_title))
+                                    .setContentText(getString(R.string.update_notification_text, release.versionName))
+                                    .setContentIntent(pending)
+                                    .setAutoCancel(true)
+                                    .build()
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(this@App, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                                    NotificationManagerCompat.from(this@App).notify(1001, notification)
+                                    safeDataStoreEdit { it[LastNotifiedUpdateTagKey] = release.tagName }
+                                }
+                            }
+                        }
+                    }
+                }.onFailure { Timber.w(it, "Background update check failed") }
+                delay(6 * 60 * 60 * 1000L)
+            }
         }
     }
 

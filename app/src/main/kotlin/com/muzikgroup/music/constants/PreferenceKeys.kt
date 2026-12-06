@@ -104,6 +104,7 @@ val SelectedYtmPlaylistsKey = stringPreferencesKey("selectedYtmPlaylists")
 val CheckForUpdatesKey = booleanPreferencesKey("checkForUpdates")
 val UpdateNotificationsEnabledKey = booleanPreferencesKey("updateNotifications")
 val LastUpdateCheckTimeKey = longPreferencesKey("lastUpdateCheckTime")
+val LastNotifiedUpdateTagKey = stringPreferencesKey("lastNotifiedUpdateTag")
 val SupportPageOpenedAtKey = longPreferencesKey("supportPageOpenedAt")
 val SupportThanksShownForKey = longPreferencesKey("supportThanksShownFor")
 

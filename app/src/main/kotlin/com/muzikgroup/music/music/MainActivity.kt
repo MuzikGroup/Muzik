@@ -134,6 +134,7 @@ import com.muzikgroup.music.constants.EnableHighRefreshRateKey
 import com.muzikgroup.music.constants.EnableLandscapeScalingKey
 import com.muzikgroup.music.constants.ExperimentalLyricsKey
 import com.muzikgroup.music.constants.LastSeenVersionKey
+import com.muzikgroup.music.constants.LastNotifiedUpdateTagKey
 import com.muzikgroup.music.constants.ListenTogetherUsernameKey
 import com.muzikgroup.music.constants.LyricsProviderOrderKey
 import com.muzikgroup.music.constants.MiniPlayerBottomSpacing
@@ -495,31 +496,21 @@ class MainActivity : ComponentActivity() {
                                 onLatestVersionNameChange(
                                     if (hasUpdate) releaseInfo.versionName else BuildConfig.VERSION_NAME
                                 )
-                                if (hasUpdate && notifEnabled) {
-                                    val downloadUrl = Updater.getDownloadUrlForCurrentVariant(releaseInfo)
-                                    if (downloadUrl != null) {
-                                        val intent = Intent(Intent.ACTION_VIEW, downloadUrl.toUri())
-
-                                        val flags =
-                                            PendingIntent.FLAG_UPDATE_CURRENT or
-                                                (PendingIntent.FLAG_IMMUTABLE)
-                                        val pending = PendingIntent.getActivity(this@MainActivity, 1001, intent, flags)
-
-                                        val notif =
-                                            NotificationCompat
-                                                .Builder(this@MainActivity, "updates")
-                                                .setSmallIcon(R.drawable.update)
-                                                .setContentTitle(getString(R.string.update_available_title))
-                                                .setContentText(releaseInfo.versionName)
-                                                .setContentIntent(pending)
-                                                .setAutoCancel(true)
-                                                .build()
-
-                                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                                            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) ==
-                                            PackageManager.PERMISSION_GRANTED
-                                        ) {
+                                if (hasUpdate && notifEnabled && Updater.getDownloadUrlForCurrentVariant(releaseInfo) != null) {
+                                    val lastNotified = dataStore.get(LastNotifiedUpdateTagKey, "")
+                                    if (lastNotified != releaseInfo.tagName) {
+                                        val intent = Intent(this@MainActivity, MainActivity::class.java)
+                                        val pending = PendingIntent.getActivity(this@MainActivity, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                        val notif = NotificationCompat.Builder(this@MainActivity, "updates")
+                                            .setSmallIcon(R.drawable.update)
+                                            .setContentTitle(getString(R.string.update_available_title))
+                                            .setContentText(getString(R.string.update_notification_text, releaseInfo.versionName))
+                                            .setContentIntent(pending)
+                                            .setAutoCancel(true)
+                                            .build()
+                                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
                                             NotificationManagerCompat.from(this@MainActivity).notify(1001, notif)
+                                            safeDataStoreEdit { it[LastNotifiedUpdateTagKey] = releaseInfo.tagName }
                                         }
                                     }
                                 }

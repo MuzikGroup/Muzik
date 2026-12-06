@@ -354,6 +354,11 @@
     <string name="update_available_title">Update available</string>
     <string name="update_channel_name">App updates</string>
     <string name="update_channel_desc">Notifications about new app versions</string>
+    <string name="downloading_update">Downloading update… %1$d%%</string>
+    <string name="update_ready_to_install">Update downloaded — installing…</string>
+    <string name="update_download_failed">Unable to download the update</string>
+    <string name="update_install_failed">Unable to open the Android installer</string>
+    <string name="update_notification_text">Muzik %1$s is ready to download</string>
     <string name="kmp_upgrade_title">Muzik KMP %s is available</string>
     <string name="kmp_upgrade_warning">Muzik KMP is in early access. Features may be broken, incomplete, or change without notice.</string>
     <string name="kmp_upgrade_action">Upgrade to KMP</string>
