@@ -138,7 +138,8 @@ class App :
                     if (settings[CheckForUpdatesKey] != false && settings[UpdateNotificationsEnabledKey] != false) {
                         Updater.checkForUpdate(forceRefresh = true).getOrNull()?.let { (release, hasUpdate) ->
                             if (release != null && hasUpdate && Updater.getDownloadUrlForCurrentVariant(release) != null && settings[LastNotifiedUpdateTagKey] != release.tagName) {
-                                val pending = PendingIntent.getActivity(this@App, 1001, Intent(this@App, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                val pendingIntent = Intent(this@App, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_UPDATER, true)
+                                val pending = PendingIntent.getActivity(this@App, 1001, pendingIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                                 val notification = NotificationCompat.Builder(this@App, "updates")
                                     .setSmallIcon(R.drawable.update)
                                     .setContentTitle(getString(R.string.update_available_title))

@@ -10,6 +10,7 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -59,7 +60,7 @@ fun LoginScreen(navController: NavController) {
     val coroutineScope = rememberCoroutineScope()
     var isCompletingLogin by remember { mutableStateOf(false) }
 
-    var webView: WebView? = null
+    var webView by remember { mutableStateOf<WebView?>(null) }
     var visitorDataFromWeb by remember { mutableStateOf("") }
     var dataSyncIdFromWeb by remember { mutableStateOf("") }
 
@@ -116,6 +117,7 @@ fun LoginScreen(navController: NavController) {
 
                     if (!saved) {
                         Timber.e("Login: Failed to persist account data")
+                        Toast.makeText(context, R.string.login_failed_to_save, Toast.LENGTH_LONG).show()
                         isCompletingLogin = false
                         return@onSuccess
                     }
@@ -124,8 +126,8 @@ fun LoginScreen(navController: NavController) {
                 }.onFailure {
                     Timber.e(it, "Login: Authentication validation failed after manual close")
                     reportException(it)
+                    Toast.makeText(context, R.string.login_failed_validation, Toast.LENGTH_LONG).show()
                     isCompletingLogin = false
-                    onClose()
                 }
         }
     }
@@ -163,6 +165,10 @@ fun LoginScreen(navController: NavController) {
                     setSupportZoom(true)
                     builtInZoomControls = true
                     displayZoomControls = false
+                }
+                CookieManager.getInstance().setAcceptCookie(true)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 }
                 addJavascriptInterface(
                     object {

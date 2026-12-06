@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_RECOGNITION = "com.muzikgroup.music.action.RECOGNITION"
         const val ACTION_OPEN_WIDGET_TARGET = "com.muzikgroup.music.action.OPEN_WIDGET_TARGET"
         const val EXTRA_AUTO_START_RECOGNITION = "auto_start_recognition"
+        const val EXTRA_OPEN_UPDATER = "open_updater"
         const val EXTRA_WIDGET_TARGET_TYPE = "widget_target_type"
         const val EXTRA_WIDGET_TARGET_ID = "widget_target_id"
     }
@@ -369,10 +370,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (::navController.isInitialized) {
+            handleUpdateIntent(intent, navController)
             handleWidgetTargetIntent(intent, navController)
             handleDeepLinkIntent(intent, navController)
         } else {
             pendingIntent = intent
+        }
+    }
+
+    private fun handleUpdateIntent(intent: Intent, navController: NavController) {
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATER, false)) {
+            navController.navigate("settings/updater")
+            intent.removeExtra(EXTRA_OPEN_UPDATER)
         }
     }
 
@@ -500,6 +509,7 @@ class MainActivity : ComponentActivity() {
                                     val lastNotified = dataStore.get(LastNotifiedUpdateTagKey, "")
                                     if (lastNotified != releaseInfo.tagName) {
                                         val intent = Intent(this@MainActivity, MainActivity::class.java)
+                                            .putExtra(EXTRA_OPEN_UPDATER, true)
                                         val pending = PendingIntent.getActivity(this@MainActivity, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                                         val notif = NotificationCompat.Builder(this@MainActivity, "updates")
                                             .setSmallIcon(R.drawable.update)
@@ -888,11 +898,13 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     if (pendingIntent != null) {
+                        handleUpdateIntent(pendingIntent!!, navController)
                         handleWidgetTargetIntent(pendingIntent!!, navController)
                         handleRecognitionIntent(pendingIntent!!, navController)
                         handleDeepLinkIntent(pendingIntent!!, navController)
                         pendingIntent = null
                     } else {
+                        handleUpdateIntent(intent, navController)
                         handleWidgetTargetIntent(intent, navController)
                         handleRecognitionIntent(intent, navController)
                         handleDeepLinkIntent(intent, navController)

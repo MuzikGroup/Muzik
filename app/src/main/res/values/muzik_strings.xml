@@ -359,6 +359,8 @@
     <string name="update_download_failed">Unable to download the update</string>
     <string name="update_install_failed">Unable to open the Android installer</string>
     <string name="update_notification_text">Muzik %1$s is ready to download</string>
+    <string name="login_failed_validation">Google sign-in could not be verified. Please try again.</string>
+    <string name="login_failed_to_save">Sign-in succeeded, but Muzik could not save the session. Please try again.</string>
     <string name="kmp_upgrade_title">Muzik KMP %s is available</string>
     <string name="kmp_upgrade_warning">Muzik KMP is in early access. Features may be broken, incomplete, or change without notice.</string>
     <string name="kmp_upgrade_action">Upgrade to KMP</string>
