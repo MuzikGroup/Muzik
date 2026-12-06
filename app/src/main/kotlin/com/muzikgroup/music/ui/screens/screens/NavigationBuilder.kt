@@ -97,6 +97,10 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
+    composable(Screens.Explore.route) {
+        ExploreScreen(navController)
+    }
+
     composable(Screens.Library.route) {
         LibraryScreen()
     }
