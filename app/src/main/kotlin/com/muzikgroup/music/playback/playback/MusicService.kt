@@ -253,9 +253,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
+import java.io.File
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
-import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlin.random.Random
@@ -3996,7 +3999,20 @@ class MusicService :
             temporary.outputStream().use { fos ->
                 ObjectOutputStream(fos).use { oos -> oos.writeObject(value) }
             }
-            check(temporary.renameTo(target)) { "Could not replace ${target.name}" }
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
         } finally {
             if (temporary.exists()) temporary.delete()
         }
