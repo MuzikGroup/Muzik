@@ -45,6 +45,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ripple
@@ -73,6 +74,7 @@ import com.muzikgroup.music.constants.DarkModeKey
 import com.muzikgroup.music.constants.PureBlackKey
 import com.muzikgroup.music.constants.PureBlackMiniPlayerKey
 import com.muzikgroup.music.constants.SelectedThemeColorKey
+import com.muzikgroup.music.constants.UseDynamicColorKey
 import com.muzikgroup.music.ui.theme.DefaultThemeColor
 import com.muzikgroup.music.ui.theme.MuzikTheme
 import com.muzikgroup.music.utils.rememberEnumPreference
@@ -126,6 +128,10 @@ fun ThemeScreen(
         DefaultThemeColor.toArgb()
     )
     val selectedThemeColor = Color(selectedThemeColorInt)
+    val (useDynamicColor, onUseDynamicColorChange) = rememberPreference(
+        UseDynamicColorKey,
+        defaultValue = false,
+    )
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -142,7 +148,9 @@ fun ThemeScreen(
             pureBlack = pureBlack,
             onPureBlackChange = onPureBlackChange,
             selectedThemeColor = selectedThemeColor,
-            onSelectedThemeColorChange = handleColorSelection
+            onSelectedThemeColorChange = handleColorSelection,
+            useDynamicColor = useDynamicColor,
+            onUseDynamicColorChange = onUseDynamicColorChange,
         )
     } else {
         PortraitThemeLayout(
@@ -152,7 +160,9 @@ fun ThemeScreen(
             pureBlack = pureBlack,
             onPureBlackChange = onPureBlackChange,
             selectedThemeColor = selectedThemeColor,
-            onSelectedThemeColorChange = handleColorSelection
+            onSelectedThemeColorChange = handleColorSelection,
+            useDynamicColor = useDynamicColor,
+            onUseDynamicColorChange = onUseDynamicColorChange,
         )
     }
 
@@ -177,7 +187,9 @@ fun PortraitThemeLayout(
     pureBlack: Boolean,
     onPureBlackChange: (Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit
+    onSelectedThemeColorChange: (Color) -> Unit,
+    useDynamicColor: Boolean,
+    onUseDynamicColorChange: (Boolean) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -208,7 +220,9 @@ fun PortraitThemeLayout(
             pureBlack = pureBlack,
             onPureBlackChange = onPureBlackChange,
             selectedThemeColor = selectedThemeColor,
-            onSelectedThemeColorChange = onSelectedThemeColorChange
+            onSelectedThemeColorChange = onSelectedThemeColorChange,
+            useDynamicColor = useDynamicColor,
+            onUseDynamicColorChange = onUseDynamicColorChange,
         )
 
         Spacer(modifier = Modifier.height(120.dp))
@@ -223,7 +237,9 @@ fun LandscapeThemeLayout(
     pureBlack: Boolean,
     onPureBlackChange: (Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit
+    onSelectedThemeColorChange: (Color) -> Unit,
+    useDynamicColor: Boolean,
+    onUseDynamicColorChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -265,7 +281,9 @@ fun LandscapeThemeLayout(
                 pureBlack = pureBlack,
                 onPureBlackChange = onPureBlackChange,
                 selectedThemeColor = selectedThemeColor,
-                onSelectedThemeColorChange = onSelectedThemeColorChange
+                onSelectedThemeColorChange = onSelectedThemeColorChange,
+                useDynamicColor = useDynamicColor,
+                onUseDynamicColorChange = onUseDynamicColorChange,
             )
 
             Spacer(modifier = Modifier.height(80.dp))
@@ -280,7 +298,9 @@ fun ThemeControls(
     pureBlack: Boolean,
     onPureBlackChange: (Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit
+    onSelectedThemeColorChange: (Color) -> Unit,
+    useDynamicColor: Boolean,
+    onUseDynamicColorChange: (Boolean) -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -365,6 +385,29 @@ fun ThemeControls(
                         showIcon = false
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.dynamic_theme),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.dynamic_theme_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = useDynamicColor,
+                    onCheckedChange = onUseDynamicColorChange,
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

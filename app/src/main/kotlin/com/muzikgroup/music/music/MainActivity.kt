@@ -153,6 +153,7 @@ import com.muzikgroup.music.constants.SlimNavBarHeight
 import com.muzikgroup.music.constants.SlimNavBarKey
 import com.muzikgroup.music.constants.StopMusicOnTaskClearKey
 import com.muzikgroup.music.constants.UpdateNotificationsEnabledKey
+import com.muzikgroup.music.constants.UseDynamicColorKey
 import com.muzikgroup.music.constants.UseNewMiniPlayerDesignKey
 import com.muzikgroup.music.db.MusicDatabase
 import com.muzikgroup.music.db.entities.SearchHistory
@@ -592,6 +593,7 @@ class MainActivity : ComponentActivity() {
 
         val (selectedThemeColorInt) = rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
         val selectedThemeColor = Color(selectedThemeColorInt)
+        val useDynamicColor by rememberPreference(UseDynamicColorKey, defaultValue = false)
 
         val supportAskMessage = stringResource(R.string.support_ask_message)
 
@@ -603,6 +605,7 @@ class MainActivity : ComponentActivity() {
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
             themeColor = selectedThemeColor,
+            useDynamicColor = useDynamicColor,
         ) {
             val currentDensity = LocalDensity.current
             val windowInfo = LocalWindowInfo.current
