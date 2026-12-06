@@ -60,6 +60,7 @@ import com.muzikgroup.music.LocalPlayerAwareWindowInsets
 import com.muzikgroup.music.LocalPlayerConnection
 import com.muzikgroup.music.R
 import com.muzikgroup.music.constants.PauseSearchHistoryKey
+import com.muzikgroup.music.constants.LocalOnlyModeKey
 import com.muzikgroup.music.constants.SearchSource
 import com.muzikgroup.music.constants.SearchSourceKey
 import com.muzikgroup.music.db.entities.SearchHistory
@@ -125,10 +126,17 @@ fun SearchScreen(
     }
 
     var searchSource by rememberEnumPreference(SearchSourceKey, SearchSource.ONLINE)
+    val localOnlyMode by rememberPreference(LocalOnlyModeKey, defaultValue = false)
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
+
+    LaunchedEffect(localOnlyMode) {
+        if (localOnlyMode && searchSource != SearchSource.LOCAL) {
+            searchSource = SearchSource.LOCAL
+        }
+    }
 
     fun handleSearch(searchQuery: String) {
         if (searchQuery.isEmpty()) {
@@ -136,6 +144,11 @@ fun SearchScreen(
         }
 
         focusManager.clearFocus()
+
+        if (localOnlyMode) {
+            navController.navigate(SearchRoutes.resultRoute(searchQuery))
+            return
+        }
 
         when (val parsedUrl = YouTubeUrlParser.parse(searchQuery)) {
             is YouTubeUrlParser.ParsedUrl.Video -> {
@@ -238,6 +251,7 @@ fun SearchScreen(
                                 }
                             }
                             IconButton(
+                                enabled = !localOnlyMode,
                                 onClick = {
                                     searchSource =
                                         if (searchSource == SearchSource.ONLINE) {

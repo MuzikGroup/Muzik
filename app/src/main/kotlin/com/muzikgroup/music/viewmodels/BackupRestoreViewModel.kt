@@ -12,6 +12,11 @@ import android.widget.Toast
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.muzikgroup.music.BuildConfig
+import com.muzikgroup.music.backup.BackupEntryDigest
+import com.muzikgroup.music.backup.BackupIntegrity
+import com.muzikgroup.music.backup.BackupManifest
+import com.muzikgroup.music.backup.CURRENT_BACKUP_FORMAT_VERSION
 import kotlinx.coroutines.launch
 import com.muzikgroup.innertube.utils.parseCookieString
 import com.muzikgroup.innertube.utils.sha1
@@ -48,8 +53,40 @@ import timber.log.Timber
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import javax.inject.Inject
+
+private fun InputStream.copyToWithDigest(output: java.io.OutputStream, name: String): BackupEntryDigest {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var bytes = 0L
+    while (true) {
+        val read = read(buffer)
+        if (read < 0) break
+        if (read == 0) continue
+        output.write(buffer, 0, read)
+        digest.update(buffer, 0, read)
+        bytes += read
+    }
+    return BackupEntryDigest(name, bytes, digest.digest().joinToString("") { "%02x".format(it) })
+}
+
+private fun fileDigest(name: String, file: File): BackupEntryDigest =
+    FileInputStream(file).use { input ->
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var bytes = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read == 0) continue
+            digest.update(buffer, 0, read)
+            bytes += read
+        }
+        BackupEntryDigest(name, bytes, digest.digest().joinToString("") { "%02x".format(it) })
+    }
 
 data class BackupPreviewInfo(
     val hasAuthData: Boolean = false,
@@ -80,10 +117,12 @@ class BackupRestoreViewModel @Inject constructor(
         runCatching {
             context.applicationContext.contentResolver.openOutputStream(uri)?.use {
                 it.buffered().zipOutputStream().use { outputStream ->
+                    val digests = mutableListOf<BackupEntryDigest>()
                     (context.filesDir / "datastore" / SETTINGS_FILENAME).inputStream().buffered()
                         .use { inputStream ->
                             outputStream.putNextEntry(ZipEntry(SETTINGS_FILENAME))
-                            inputStream.copyTo(outputStream)
+                            digests += inputStream.copyToWithDigest(outputStream, SETTINGS_FILENAME)
+                            outputStream.closeEntry()
                         }
                     runBlocking(Dispatchers.IO) {
                         database.checkpoint()
@@ -92,23 +131,34 @@ class BackupRestoreViewModel @Inject constructor(
                     if (dbPath != null) {
                         FileInputStream(dbPath).use { inputStream ->
                             outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
-                            inputStream.copyTo(outputStream)
+                            digests += inputStream.copyToWithDigest(outputStream, InternalDatabase.DB_NAME)
+                            outputStream.closeEntry()
                         }
                         val walFile = File("$dbPath-wal")
                         if (walFile.exists()) {
                             FileInputStream(walFile).use { inputStream ->
                                 outputStream.putNextEntry(ZipEntry("${InternalDatabase.DB_NAME}-wal"))
-                                inputStream.copyTo(outputStream)
+                                digests += inputStream.copyToWithDigest(outputStream, "${InternalDatabase.DB_NAME}-wal")
+                                outputStream.closeEntry()
                             }
                         }
                         val shmFile = File("$dbPath-shm")
                         if (shmFile.exists()) {
                             FileInputStream(shmFile).use { inputStream ->
                                 outputStream.putNextEntry(ZipEntry("${InternalDatabase.DB_NAME}-shm"))
-                                inputStream.copyTo(outputStream)
+                                digests += inputStream.copyToWithDigest(outputStream, "${InternalDatabase.DB_NAME}-shm")
+                                outputStream.closeEntry()
                             }
                         }
                     }
+                    val manifest = BackupManifest(
+                        appVersion = BuildConfig.VERSION_NAME,
+                        databaseVersion = database.openHelper.writableDatabase.version,
+                        entries = digests,
+                    )
+                    outputStream.putNextEntry(ZipEntry(BackupIntegrity.MANIFEST_ENTRY))
+                    outputStream.write(manifest.encode().toByteArray())
+                    outputStream.closeEntry()
                 }
             }
         }.onSuccess {
@@ -142,6 +192,7 @@ class BackupRestoreViewModel @Inject constructor(
 
                 var foundDb = false
                 var foundSettings = false
+                var manifest: BackupManifest? = null
 
                 context.applicationContext.contentResolver.openInputStream(uri)?.use { raw ->
                     raw.zipInputStream().use { inputStream ->
@@ -149,6 +200,9 @@ class BackupRestoreViewModel @Inject constructor(
                         while (entry != null) {
                             Timber.tag("RESTORE").i("Found zip entry: ${entry.name}")
                             when (entry.name) {
+                                BackupIntegrity.MANIFEST_ENTRY -> {
+                                    manifest = BackupManifest.decode(inputStream.readBytes().toString(Charsets.UTF_8))
+                                }
                                 SETTINGS_FILENAME -> {
                                     foundSettings = true
                                     tempSettings.outputStream().use { it.write(inputStream.readBytes()) }
@@ -171,6 +225,20 @@ class BackupRestoreViewModel @Inject constructor(
                 } ?: run {
                     Timber.tag("RESTORE").e("Could not open input stream for uri: $uri")
                     return@launch
+                }
+
+                manifest?.let { archiveManifest ->
+                    require(archiveManifest.formatVersion == CURRENT_BACKUP_FORMAT_VERSION) {
+                        "Unsupported backup format version: ${archiveManifest.formatVersion}"
+                    }
+                    val actual = buildList {
+                        if (foundSettings) add(fileDigest(SETTINGS_FILENAME, tempSettings))
+                        if (foundDb) add(fileDigest(InternalDatabase.DB_NAME, File(restoreDbPath)))
+                    }
+                    val expected = archiveManifest.entries.filter { entry ->
+                        entry.name == SETTINGS_FILENAME || entry.name == InternalDatabase.DB_NAME
+                    }
+                    require(expected == actual) { "Backup checksum verification failed" }
                 }
 
                 if (!foundDb && !foundSettings) {

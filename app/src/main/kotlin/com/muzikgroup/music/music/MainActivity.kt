@@ -166,6 +166,7 @@ import com.muzikgroup.music.playback.MusicService.MusicBinder
 import com.muzikgroup.music.playback.PlayerConnection
 import com.muzikgroup.music.playback.queues.YouTubeQueue
 import com.muzikgroup.music.ui.component.AccountSettingsDialog
+import com.muzikgroup.music.ui.component.AppLockGate
 import com.muzikgroup.music.ui.component.AppNavigationBar
 import com.muzikgroup.music.ui.component.AppNavigationRail
 import com.muzikgroup.music.ui.component.BottomSheetMenu
@@ -176,6 +177,7 @@ import com.muzikgroup.music.ui.component.MuzikSplashHost
 import com.muzikgroup.music.ui.component.rememberBottomSheetState
 import com.muzikgroup.music.ui.component.component.SupportCoffeeButton
 import com.muzikgroup.music.ui.component.shimmer.ShimmerTheme
+import com.muzikgroup.music.ui.layout.AdaptiveWindowPolicy
 import com.muzikgroup.music.ui.menu.YouTubeSongMenu
 import com.muzikgroup.music.ui.player.BottomSheetPlayer
 import com.muzikgroup.music.ui.screens.Screens
@@ -463,14 +465,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MuzikSplashHost {
-                MuzikApp(
-                    latestVersionName = latestVersionName,
-                    onLatestVersionNameChange = { latestVersionName = it },
-                    playerConnection = playerConnectionSnapshot,
-                    database = database,
-                    downloadUtil = downloadUtil,
-                    syncUtils = syncUtils,
-                )
+                AppLockGate {
+                    MuzikApp(
+                        latestVersionName = latestVersionName,
+                        onLatestVersionNameChange = { latestVersionName = it },
+                        playerConnection = playerConnectionSnapshot,
+                        database = database,
+                        downloadUtil = downloadUtil,
+                        syncUtils = syncUtils,
+                    )
+                }
             }
         }
     }
@@ -740,10 +744,17 @@ class MainActivity : ComponentActivity() {
                             currentRoute!!.startsWith("search/")
                     }
 
-                val isLandscape = configuration.containerDpSize.width > configuration.containerDpSize.height
-                val isTablet = configuration.containerDpSize.width >= 600.dp
+                val adaptiveWindowPolicy =
+                    remember(configuration.containerDpSize) {
+                        AdaptiveWindowPolicy.fromWindow(
+                            widthDp = configuration.containerDpSize.width.value.toInt(),
+                            heightDp = configuration.containerDpSize.height.value.toInt(),
+                        )
+                    }
+                val isLandscape = adaptiveWindowPolicy.isLandscape
+                val isTablet = adaptiveWindowPolicy.isLargeScreen
 
-                val showRail = (isLandscape || isTablet) && !inSearchScreen
+                val showRail = adaptiveWindowPolicy.showNavigationRail && !inSearchScreen
 
                 val navPadding =
                     if (shouldShowNavigationBar && !showRail) {

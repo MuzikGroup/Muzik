@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +36,8 @@ import androidx.navigation.NavController
 import com.muzikgroup.music.LocalDatabase
 import com.muzikgroup.music.LocalPlayerAwareWindowInsets
 import com.muzikgroup.music.R
+import com.muzikgroup.music.constants.AppLockEnabledKey
+import com.muzikgroup.music.constants.AppLockVerifierKey
 import com.muzikgroup.music.constants.DisableScreenshotKey
 import com.muzikgroup.music.constants.PauseListenHistoryKey
 import com.muzikgroup.music.constants.PauseSearchHistoryKey
@@ -43,6 +46,7 @@ import com.muzikgroup.music.ui.component.IconButton
 import com.muzikgroup.music.ui.component.Material3SettingsGroup
 import com.muzikgroup.music.ui.component.Material3SettingsItem
 import com.muzikgroup.music.ui.utils.backToMain
+import com.muzikgroup.music.security.AppLockVerifier
 import com.muzikgroup.music.utils.rememberPreference
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +67,50 @@ fun PrivacySettings(
         key = DisableScreenshotKey,
         defaultValue = false
     )
+    val (appLockEnabled, onAppLockEnabledChange) = rememberPreference(AppLockEnabledKey, false)
+    val (_, onAppLockVerifierChange) = rememberPreference(AppLockVerifierKey, "")
+    var showAppLockSetup by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
+
+    if (showAppLockSetup) {
+        DefaultDialog(
+            onDismiss = { showAppLockSetup = false },
+            content = {
+                Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+                    Text(stringResource(R.string.app_lock_setup), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { value -> if (value.length <= 12 && value.all(Char::isDigit)) { pin = value; pinError = false } },
+                        label = { Text(stringResource(R.string.app_lock_pin)) },
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { value -> if (value.length <= 12 && value.all(Char::isDigit)) { confirmPin = value; pinError = false } },
+                        label = { Text(stringResource(R.string.app_lock_confirm_pin)) },
+                        isError = pinError,
+                    )
+                    if (pinError) Text(stringResource(R.string.app_lock_pin_mismatch), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            buttons = {
+                TextButton(onClick = { showAppLockSetup = false }) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = {
+                    if (pin.length !in 4..12 || pin != confirmPin) {
+                        pinError = true
+                    } else {
+                        onAppLockVerifierChange(AppLockVerifier.create(pin.toCharArray()))
+                        onAppLockEnabledChange(true)
+                        pin = ""
+                        confirmPin = ""
+                        showAppLockSetup = false
+                    }
+                }) { Text(stringResource(R.string.save)) }
+            },
+        )
+    }
 
     var showClearListenHistoryDialog by remember {
         mutableStateOf(false)
@@ -221,6 +269,18 @@ fun PrivacySettings(
         Material3SettingsGroup(
             title = stringResource(R.string.misc),
             items = listOf(
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lock),
+                    title = { Text(stringResource(R.string.app_lock_title)) },
+                    description = { Text(stringResource(if (appLockEnabled) R.string.app_lock_enabled else R.string.app_lock_disabled)) },
+                    trailingContent = {
+                        Switch(
+                            checked = appLockEnabled,
+                            onCheckedChange = { enabled -> if (enabled) showAppLockSetup = true else onAppLockEnabledChange(false) },
+                        )
+                    },
+                    onClick = { if (appLockEnabled) onAppLockEnabledChange(false) else showAppLockSetup = true },
+                ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.screenshot),
                     title = { Text(stringResource(R.string.disable_screenshot)) },
