@@ -101,6 +101,12 @@ message TransferHostPayload {
   string new_host_id = 1;
 }
 
+// In-room chat request. The server may echo this as ChatMessagePayload with
+// authoritative sender identity and timestamp.
+message ChatPayload {
+  string message = 1;
+}
+
 message SuggestTrackPayload {
   TrackInfo track_info = 1;
 }
@@ -173,6 +179,13 @@ message HostChangedPayload {
 
 message KickedPayload {
   string reason = 1;
+}
+
+message ChatMessagePayload {
+  string user_id = 1;
+  string username = 2;
+  string message = 3;
+  int64 timestamp = 4;
 }
 
 message SyncStatePayload {

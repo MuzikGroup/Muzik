@@ -50,7 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -203,6 +205,7 @@ fun Thumbnail(
     isPlayerExpanded: () -> Boolean = { true },
     isLandscape: Boolean = false,
     isListenTogetherGuest: Boolean = false,
+    artworkEdgeColors: List<Color> = emptyList(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
@@ -404,7 +407,8 @@ fun Thumbnail(
                                 isLandscape = isLandscape,
                                 isListenTogetherGuest = isListenTogetherGuest,
                                 currentMediaId = mediaMetadata?.id,
-                                currentMediaThumbnail = mediaMetadata?.thumbnailUrl
+                                currentMediaThumbnail = mediaMetadata?.thumbnailUrl,
+                                artworkEdgeColors = artworkEdgeColors,
                             )
                         }
                     }
@@ -502,6 +506,7 @@ private fun ThumbnailItem(
     isListenTogetherGuest: Boolean = false,
     currentMediaId: String? = null,
     currentMediaThumbnail: String? = null,
+    artworkEdgeColors: List<Color> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val incrementalSeekSkipEnabled by rememberPreference(SeekExtraSeconds, defaultValue = false)
@@ -573,7 +578,8 @@ private fun ThumbnailItem(
 
                 ThumbnailImage(
                     artworkUri = artworkUriToUse,
-                    cropArtwork = cropAlbumArt
+                    cropArtwork = cropAlbumArt,
+                    edgeColors = artworkEdgeColors,
                 )
             }
             
@@ -618,16 +624,24 @@ private fun HiddenThumbnailPlaceholder(
 private fun ThumbnailImage(
     artworkUri: String?,
     cropArtwork: Boolean,
+    edgeColors: List<Color> = emptyList(),
     modifier: Modifier = Modifier
 ) {
+    val fallbackColor = MaterialTheme.colorScheme.surfaceVariant
+    val gradientColors = if (edgeColors.isNotEmpty()) edgeColors else listOf(fallbackColor, fallbackColor)
+    val topColor = gradientColors.first()
+    val middleColor = gradientColors.getOrElse(1) { topColor }
+    val bottomColor = gradientColors.last()
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .clip(RoundedCornerShape(ThumbnailCornerRadius * 2))
             .graphicsLayer {
                 // Use offscreen compositing for hardware acceleration during animations
                 compositingStrategy = CompositingStrategy.Offscreen
             }
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(Brush.verticalGradient(listOf(topColor, middleColor, bottomColor)))
     ) {
         AsyncImage(
             model = ImageRequest.Builder(LocalContext.current)
@@ -638,7 +652,43 @@ private fun ThumbnailImage(
                 .build(),
             contentDescription = null,
             contentScale = if (cropArtwork) ContentScale.Crop else ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    drawContent()
+
+                    // Fade only the perimeter into the same artwork-derived colors used
+                    // by the player background. The center remains fully sharp and opaque.
+                    val fadeWidth = size.minDimension * 0.12f
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(topColor.copy(alpha = 0.92f), Color.Transparent),
+                            startX = 0f,
+                            endX = fadeWidth,
+                        ),
+                    )
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, middleColor.copy(alpha = 0.78f)),
+                            startX = size.width - fadeWidth,
+                            endX = size.width,
+                        ),
+                    )
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(topColor.copy(alpha = 0.86f), Color.Transparent),
+                            startY = 0f,
+                            endY = fadeWidth,
+                        ),
+                    )
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, bottomColor.copy(alpha = 0.9f)),
+                            startY = size.height - fadeWidth,
+                            endY = size.height,
+                        ),
+                    )
+                },
         )
     }
 }

@@ -66,6 +66,9 @@ fun UpdaterScreen(
     var showChangelog by remember { mutableStateOf(false) }
     var changelogContent by remember { mutableStateOf<String?>(null) }
     var checkError by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableStateOf<Long?>(null) }
+    var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+    var updateRelease by remember { mutableStateOf<com.muzikgroup.music.utils.ReleaseInfo?>(null) }
     val failedToCheckUpdatesTemplate = stringResource(R.string.failed_to_check_updates)
 
     val coroutineScope = rememberCoroutineScope()
@@ -74,6 +77,8 @@ fun UpdaterScreen(
         coroutineScope.launch {
             isChecking = true
             checkError = null
+            downloadProgress = null
+            downloadedApk = null
             withContext(Dispatchers.IO) {
                 Updater
                     .checkForUpdate(forceRefresh = true)
@@ -82,12 +87,23 @@ fun UpdaterScreen(
                             latestVersion = releaseInfo.versionName
                             updateAvailable = hasUpdate
                             changelogContent = releaseInfo.description
+                            updateRelease = releaseInfo
+                            if (hasUpdate) {
+                                Updater.downloadUpdate(context, releaseInfo) { downloaded, total ->
+                                    downloadProgress = if (total > 0) downloaded * 100 / total else null
+                                }.onSuccess { apk -> downloadedApk = apk }
+                                    .onFailure { checkError = it.message ?: context.getString(R.string.update_download_failed) }
+                            }
                         }
                     }.onFailure {
                         checkError = String.format(failedToCheckUpdatesTemplate, it.message ?: "Unknown error")
                     }
             }
             isChecking = false
+            downloadedApk?.let { apk ->
+                runCatching { context.startActivity(Updater.createInstallIntent(context, apk)) }
+                    .onFailure { checkError = it.message ?: context.getString(R.string.update_install_failed) }
+            }
         }
     }
 
@@ -177,8 +193,12 @@ fun UpdaterScreen(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.refresh),
                         title = {
-                            if (isChecking) {
+                            if (isChecking && downloadProgress == null) {
                                 Text(stringResource(R.string.checking_for_updates))
+                            } else if (isChecking && downloadProgress != null) {
+                                Text(stringResource(R.string.downloading_update, downloadProgress!!))
+                            } else if (downloadedApk != null) {
+                                Text(stringResource(R.string.update_ready_to_install))
                             } else if (latestVersion != null) {
                                 Text(stringResource(R.string.latest_version_format, latestVersion!!))
                             } else {

@@ -19,6 +19,7 @@ import com.muzikgroup.lastfm.LastFM
 import com.muzikgroup.music.constants.InnerTubeCookieKey
 import com.muzikgroup.music.constants.LastFMUseSendLikes
 import com.muzikgroup.music.constants.LastFullSyncKey
+import com.muzikgroup.music.constants.LocalOnlyModeKey
 import com.muzikgroup.music.constants.SYNC_COOLDOWN
 import com.muzikgroup.music.db.MusicDatabase
 import com.muzikgroup.music.db.entities.ArtistEntity
@@ -320,10 +321,18 @@ class SyncUtils @Inject constructor(
     // Public API methods - Queue operations
 
     fun performFullSync() {
+        if (context.dataStore.get(LocalOnlyModeKey, false)) {
+            Timber.d("Skipping full sync - local-only mode enabled")
+            return
+        }
         enqueue(SyncOperation.FullSync)
     }
 
     suspend fun performFullSyncSuspend() {
+        if (context.dataStore.get(LocalOnlyModeKey, false)) {
+            Timber.d("Skipping full sync - local-only mode enabled")
+            return
+        }
         if (!isLoggedIn()) {
             Timber.w("Skipping full sync - user not logged in")
             return
@@ -333,6 +342,10 @@ class SyncUtils @Inject constructor(
 
     fun tryAutoSync() {
         syncScope.launch {
+            if (context.dataStore.get(LocalOnlyModeKey, false)) {
+                Timber.d("Skipping auto sync - local-only mode enabled")
+                return@launch
+            }
             if (!isLoggedIn()) {
                 Timber.d("Skipping auto sync - user not logged in")
                 return@launch

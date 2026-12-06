@@ -10,14 +10,15 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
+private const val GOOGLE_SIGN_IN_URL =
+    "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +60,7 @@ fun LoginScreen(navController: NavController) {
     val coroutineScope = rememberCoroutineScope()
     var isCompletingLogin by remember { mutableStateOf(false) }
 
-    var webView: WebView? = null
+    var webView by remember { mutableStateOf<WebView?>(null) }
     var visitorDataFromWeb by remember { mutableStateOf("") }
     var dataSyncIdFromWeb by remember { mutableStateOf("") }
 
@@ -87,7 +91,7 @@ fun LoginScreen(navController: NavController) {
             YouTube
                 .accountInfo()
                 .onSuccess { info ->
-                    Timber.d("Login: Successfully logged in as ${info.name}, restarting app...")
+                    Timber.d("Login: Successfully logged in as ${info.name}; preserving active playback")
 
                     // Clean up WebView
                     webView?.apply {
@@ -97,10 +101,9 @@ fun LoginScreen(navController: NavController) {
                         clearFormData()
                     }
 
-                    // Save ALL credentials atomically to DataStore, then restart the app.
-                    // This replicates the exact token login pattern (saveTokenAndRestart) that
-                    // works reliably: write atomically, then start the
-                    // launch intent and exit the process so all services reinitialize cleanly.
+                    // Save all credentials atomically. Do not restart the process here: the
+                    // playback service is independent of the login WebView and must survive
+                    // authentication changes without losing the current queue and position.
                     val saved = withContext(Dispatchers.IO) {
                         context.safeDataStoreEdit { settings ->
                             settings[InnerTubeCookieKey] = currentCookie
@@ -114,21 +117,17 @@ fun LoginScreen(navController: NavController) {
 
                     if (!saved) {
                         Timber.e("Login: Failed to persist account data")
+                        Toast.makeText(context, R.string.login_failed_to_save, Toast.LENGTH_LONG).show()
                         isCompletingLogin = false
                         return@onSuccess
                     }
 
-                    withContext(Dispatchers.Main) {
-                        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        context.startActivity(intent)
-                        Runtime.getRuntime().exit(0)
-                    }
+                    withContext(Dispatchers.Main) { onClose() }
                 }.onFailure {
                     Timber.e(it, "Login: Authentication validation failed after manual close")
                     reportException(it)
+                    Toast.makeText(context, R.string.login_failed_validation, Toast.LENGTH_LONG).show()
                     isCompletingLogin = false
-                    onClose()
                 }
         }
     }
@@ -167,6 +166,10 @@ fun LoginScreen(navController: NavController) {
                     builtInZoomControls = true
                     displayZoomControls = false
                 }
+                CookieManager.getInstance().setAcceptCookie(true)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                }
                 addJavascriptInterface(
                     object {
                         @JavascriptInterface
@@ -186,13 +189,28 @@ fun LoginScreen(navController: NavController) {
                     "Android",
                 )
                 webView = this
-                loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
+                loadUrl(GOOGLE_SIGN_IN_URL)
             }
         },
     )
 
     TopAppBar(
         title = { Text(stringResource(R.string.login)) },
+        actions = {
+            TextButton(
+                onClick = {
+                    webView?.apply {
+                        if (url != GOOGLE_SIGN_IN_URL) {
+                            loadUrl(GOOGLE_SIGN_IN_URL)
+                        } else {
+                            requestFocus()
+                        }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.continue_with_google))
+            }
+        },
         navigationIcon = {
             IconButton(
                 onClick = { completeLogin(navController::navigateUp) },

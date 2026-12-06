@@ -68,6 +68,7 @@ import com.muzikgroup.music.constants.HideExplicitKey
 import com.muzikgroup.music.constants.HideVideoSongsKey
 import com.muzikgroup.music.constants.HideYoutubeShortsKey
 import com.muzikgroup.music.constants.LanguageCodeToName
+import com.muzikgroup.music.constants.LocalOnlyModeKey
 import com.muzikgroup.music.constants.LyricsProviderOrderKey
 import com.muzikgroup.music.constants.ProxyEnabledKey
 import com.muzikgroup.music.constants.ProxyPasswordKey
@@ -108,6 +109,7 @@ fun ContentSettings(
 
     val (contentLanguage, onContentLanguageChange) = rememberPreference(key = ContentLanguageKey, defaultValue = "system")
     val (contentCountry, onContentCountryChange) = rememberPreference(key = ContentCountryKey, defaultValue = "system")
+    val (localOnlyMode, onLocalOnlyModeChange) = rememberPreference(key = LocalOnlyModeKey, defaultValue = false)
     val (hideExplicit, onHideExplicitChange) = rememberPreference(key = HideExplicitKey, defaultValue = false)
     val (hideVideoSongs, onHideVideoSongsChange) = rememberPreference(key = HideVideoSongsKey, defaultValue = false)
     val (hideYoutubeShorts, onHideYoutubeShortsChange) = rememberPreference(key = HideYoutubeShortsKey, defaultValue = false)
@@ -696,6 +698,27 @@ fun ContentSettings(
                         )
                     },
                     onClick = { showContentCountryDialog = true }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.wifi_proxy),
+                    title = { Text(stringResource(R.string.local_only_mode)) },
+                    description = { Text(stringResource(R.string.local_only_mode_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = localOnlyMode,
+                            onCheckedChange = onLocalOnlyModeChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (localOnlyMode) R.drawable.check else R.drawable.close,
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            },
+                        )
+                    },
+                    onClick = { onLocalOnlyModeChange(!localOnlyMode) },
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.explicit),

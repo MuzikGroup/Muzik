@@ -3,6 +3,7 @@
     <string name="local_history">Local</string>
     <string name="remote_history">Remote</string>
     <string name="charts">Charts</string>
+    <string name="explore">Explore</string>
     <string name="mixes">Mixes</string>
     <string name="back_button_desc">Back</string>
     <string name="album_cover_desc">Album cover</string>
@@ -62,7 +63,6 @@
     <string name="link_copied">Link copied to clipboard</string>
     <string name="starting_radio">Starting radio…</string>
     <string name="now_playing">Now Playing</string>
-    <string name="lyrics">Lyrics</string>
     <string name="close">Close</string>
     <string name="hide_player_thumbnail">Hide player thumbnail</string>
     <string name="hide_player_thumbnail_desc">Replace the album artwork with the app logo in the player</string>
@@ -355,6 +355,13 @@
     <string name="update_available_title">Update available</string>
     <string name="update_channel_name">App updates</string>
     <string name="update_channel_desc">Notifications about new app versions</string>
+    <string name="downloading_update">Downloading update… %1$d%%</string>
+    <string name="update_ready_to_install">Update downloaded — installing…</string>
+    <string name="update_download_failed">Unable to download the update</string>
+    <string name="update_install_failed">Unable to open the Android installer</string>
+    <string name="update_notification_text">Muzik %1$s is ready to download</string>
+    <string name="login_failed_validation">Google sign-in could not be verified. Please try again.</string>
+    <string name="login_failed_to_save">Sign-in succeeded, but Muzik could not save the session. Please try again.</string>
     <string name="kmp_upgrade_title">Muzik KMP %s is available</string>
     <string name="kmp_upgrade_warning">Muzik KMP is in early access. Features may be broken, incomplete, or change without notice.</string>
     <string name="kmp_upgrade_action">Upgrade to KMP</string>
@@ -724,6 +731,24 @@
     <string name="enable_landscape_scaling">Landscape Scaling</string>
     <string name="enable_landscape_scaling_desc">Scale UI in landscape mode for larger screens</string>
     <string name="dynamic_theme">Dynamic Theme</string>
+    <string name="dynamic_theme_desc">Use your Android wallpaper colors when supported; Blue remains the fallback</string>
+    <string name="local_only_mode">Local-only mode</string>
+    <string name="local_only_mode_desc">Use downloaded and local content without online search, sync, or remote playback</string>
+    <string name="app_lock_title">App lock</string>
+    <string name="app_lock_desc">Unlock Muzik with your PIN after starting the app</string>
+    <string name="app_lock_setup">Set app-lock PIN</string>
+    <string name="app_lock_pin">PIN</string>
+    <string name="app_lock_confirm_pin">Confirm PIN</string>
+    <string name="app_lock_pin_mismatch">PINs must match and contain 4 to 12 digits</string>
+    <string name="app_lock_invalid_pin">Incorrect PIN</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_biometric">Use biometrics</string>
+    <string name="app_lock_enabled">Enabled</string>
+    <string name="app_lock_disabled">Disabled</string>
+    <string name="listen_together_chat">Room chat</string>
+    <string name="listen_together_chat_empty">No messages yet</string>
+    <string name="listen_together_chat_message">Message</string>
+    <string name="listen_together_chat_send">Send</string>
     <!-- Music Recognition -->
     <string name="recognize_music">Recognize music</string>
     <string name="tap_to_recognize">Tap to recognize</string>
@@ -921,7 +946,6 @@
     <string name="close_chip">Close</string>
     <string name="switch_to_list_view">Switch to list view</string>
     <string name="switch_to_grid_view">Switch to grid view</string>
-    <string name="more_options">More options</string>
     <!-- Loudness Level -->
     <string name="loudness_level">Loudness level</string>
     <string name="loudness_level_aggressive">Aggressive (-7 dB)</string>

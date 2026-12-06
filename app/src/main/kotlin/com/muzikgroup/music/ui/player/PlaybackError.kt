@@ -78,7 +78,7 @@ fun PlaybackError(
         // Error icon
         Icon(
             painter = painterResource(R.drawable.error),
-            contentDescription = null,
+            contentDescription = stringResource(R.string.error_playback_failed),
             tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.size(48.dp)
         )

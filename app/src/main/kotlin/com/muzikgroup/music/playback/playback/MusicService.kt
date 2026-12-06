@@ -204,6 +204,7 @@ import com.muzikgroup.music.playback.queues.YouTubeQueue
 import com.muzikgroup.music.playback.queues.YouTubePlaylistQueue
 import com.muzikgroup.music.playback.queues.filterExplicit
 import com.muzikgroup.music.playback.queues.filterVideoSongs
+import com.muzikgroup.music.playback.queues.normalizeMediaItemIndex
 import com.muzikgroup.music.constants.LoudnessLevel
 import com.muzikgroup.music.constants.LoudnessLevelKey
 import com.muzikgroup.music.utils.CoilBitmapLoader
@@ -252,8 +253,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
+import java.io.File
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlin.random.Random
@@ -1202,6 +1207,7 @@ class MusicService :
         }
 
         if (startupPrefs!![PersistentQueueKey] ?: true) {
+            cleanupTemporaryQueueFiles()
             val queueFile = filesDir.resolve(PERSISTENT_QUEUE_FILE)
             if (queueFile.exists()) {
                 runCatching {
@@ -1296,14 +1302,6 @@ class MusicService :
             }
         }
 
-        scope.launch {
-            while (isActive) {
-                delay(10.seconds)
-                if (cachedPersistentQueue && player.isPlaying) {
-                    saveQueueToDisk()
-                }
-            }
-        }
     }
 
     private fun createExoPlayer(prefs: Preferences? = null): ExoPlayer {
@@ -1490,6 +1488,13 @@ class MusicService :
         runCatching { filesDir.resolve(PERSISTENT_QUEUE_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
+        cleanupTemporaryQueueFiles()
+    }
+
+    private fun cleanupTemporaryQueueFiles() {
+        runCatching { filesDir.resolve("$PERSISTENT_QUEUE_FILE.tmp").delete() }
+        runCatching { filesDir.resolve("$PERSISTENT_AUTOMIX_FILE.tmp").delete() }
+        runCatching { filesDir.resolve("$PERSISTENT_PLAYER_STATE_FILE.tmp").delete() }
     }
 
     fun hasAudioFocusForPlayback(): Boolean = hasAudioFocus
@@ -1811,29 +1816,27 @@ class MusicService :
                 queueTitle = initialStatus.title
             }
             if (initialStatus.items.isEmpty()) return@launch
+            val safeMediaItemIndex = normalizeMediaItemIndex(
+                initialStatus.mediaItemIndex,
+                initialStatus.items.size,
+            )
             // Track original queue size for shuffle playlist first feature
             originalQueueSize = initialStatus.items.size
             if (queue.preloadItem != null) {
                 player.addMediaItems(
                     0,
-                    initialStatus.items.subList(0, initialStatus.mediaItemIndex),
+                    initialStatus.items.subList(0, safeMediaItemIndex),
                 )
                 player.addMediaItems(
                     initialStatus.items.subList(
-                        initialStatus.mediaItemIndex + 1,
+                        safeMediaItemIndex + 1,
                         initialStatus.items.size,
                     ),
                 )
             } else {
                 player.setMediaItems(
                     initialStatus.items,
-                    if (initialStatus.mediaItemIndex >
-                        0
-                    ) {
-                        initialStatus.mediaItemIndex
-                    } else {
-                        0
-                    },
+                    safeMediaItemIndex,
                     initialStatus.position,
                 )
                 player.prepare()
@@ -3962,11 +3965,7 @@ class MusicService :
                 )
 
             runCatching {
-                filesDir.resolve(PERSISTENT_QUEUE_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistQueue)
-                    }
-                }
+                writeObjectAtomically(filesDir.resolve(PERSISTENT_QUEUE_FILE), persistQueue)
                 Timber.tag(TAG).d("Queue saved successfully")
             }.onFailure {
                 Timber.tag(TAG).e(it, "Failed to save queue")
@@ -3974,11 +3973,7 @@ class MusicService :
             }
 
             runCatching {
-                filesDir.resolve(PERSISTENT_AUTOMIX_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistAutomix)
-                    }
-                }
+                writeObjectAtomically(filesDir.resolve(PERSISTENT_AUTOMIX_FILE), persistAutomix)
                 Timber.tag(TAG).d("Automix saved successfully")
             }.onFailure {
                 Timber.tag(TAG).e(it, "Failed to save automix")
@@ -3986,11 +3981,7 @@ class MusicService :
             }
 
             runCatching {
-                filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistPlayerState)
-                    }
-                }
+                writeObjectAtomically(filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE), persistPlayerState)
                 Timber.tag(TAG).d("Player state saved successfully")
             }.onFailure {
                 Timber.tag(TAG).e(it, "Failed to save player state")
@@ -3999,6 +3990,31 @@ class MusicService :
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error during queue save operation")
             reportException(e)
+        }
+    }
+
+    private fun writeObjectAtomically(target: File, value: Any) {
+        val temporary = File(target.path + ".tmp")
+        try {
+            temporary.outputStream().use { fos ->
+                ObjectOutputStream(fos).use { oos -> oos.writeObject(value) }
+            }
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 

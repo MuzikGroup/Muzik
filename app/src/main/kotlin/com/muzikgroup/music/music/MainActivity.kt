@@ -134,6 +134,7 @@ import com.muzikgroup.music.constants.EnableHighRefreshRateKey
 import com.muzikgroup.music.constants.EnableLandscapeScalingKey
 import com.muzikgroup.music.constants.ExperimentalLyricsKey
 import com.muzikgroup.music.constants.LastSeenVersionKey
+import com.muzikgroup.music.constants.LastNotifiedUpdateTagKey
 import com.muzikgroup.music.constants.ListenTogetherUsernameKey
 import com.muzikgroup.music.constants.LyricsProviderOrderKey
 import com.muzikgroup.music.constants.MiniPlayerBottomSpacing
@@ -152,6 +153,7 @@ import com.muzikgroup.music.constants.SlimNavBarHeight
 import com.muzikgroup.music.constants.SlimNavBarKey
 import com.muzikgroup.music.constants.StopMusicOnTaskClearKey
 import com.muzikgroup.music.constants.UpdateNotificationsEnabledKey
+import com.muzikgroup.music.constants.UseDynamicColorKey
 import com.muzikgroup.music.constants.UseNewMiniPlayerDesignKey
 import com.muzikgroup.music.db.MusicDatabase
 import com.muzikgroup.music.db.entities.SearchHistory
@@ -164,6 +166,7 @@ import com.muzikgroup.music.playback.MusicService.MusicBinder
 import com.muzikgroup.music.playback.PlayerConnection
 import com.muzikgroup.music.playback.queues.YouTubeQueue
 import com.muzikgroup.music.ui.component.AccountSettingsDialog
+import com.muzikgroup.music.ui.component.AppLockGate
 import com.muzikgroup.music.ui.component.AppNavigationBar
 import com.muzikgroup.music.ui.component.AppNavigationRail
 import com.muzikgroup.music.ui.component.BottomSheetMenu
@@ -174,6 +177,7 @@ import com.muzikgroup.music.ui.component.MuzikSplashHost
 import com.muzikgroup.music.ui.component.rememberBottomSheetState
 import com.muzikgroup.music.ui.component.component.SupportCoffeeButton
 import com.muzikgroup.music.ui.component.shimmer.ShimmerTheme
+import com.muzikgroup.music.ui.layout.AdaptiveWindowPolicy
 import com.muzikgroup.music.ui.menu.YouTubeSongMenu
 import com.muzikgroup.music.ui.player.BottomSheetPlayer
 import com.muzikgroup.music.ui.screens.Screens
@@ -221,6 +225,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_RECOGNITION = "com.muzikgroup.music.action.RECOGNITION"
         const val ACTION_OPEN_WIDGET_TARGET = "com.muzikgroup.music.action.OPEN_WIDGET_TARGET"
         const val EXTRA_AUTO_START_RECOGNITION = "auto_start_recognition"
+        const val EXTRA_OPEN_UPDATER = "open_updater"
         const val EXTRA_WIDGET_TARGET_TYPE = "widget_target_type"
         const val EXTRA_WIDGET_TARGET_ID = "widget_target_id"
     }
@@ -368,10 +373,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (::navController.isInitialized) {
+            handleUpdateIntent(intent, navController)
             handleWidgetTargetIntent(intent, navController)
             handleDeepLinkIntent(intent, navController)
         } else {
             pendingIntent = intent
+        }
+    }
+
+    private fun handleUpdateIntent(intent: Intent, navController: NavController) {
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATER, false)) {
+            navController.navigate("settings/updater")
+            intent.removeExtra(EXTRA_OPEN_UPDATER)
         }
     }
 
@@ -452,14 +465,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MuzikSplashHost {
-                MuzikApp(
-                    latestVersionName = latestVersionName,
-                    onLatestVersionNameChange = { latestVersionName = it },
-                    playerConnection = playerConnectionSnapshot,
-                    database = database,
-                    downloadUtil = downloadUtil,
-                    syncUtils = syncUtils,
-                )
+                AppLockGate {
+                    MuzikApp(
+                        latestVersionName = latestVersionName,
+                        onLatestVersionNameChange = { latestVersionName = it },
+                        playerConnection = playerConnectionSnapshot,
+                        database = database,
+                        downloadUtil = downloadUtil,
+                        syncUtils = syncUtils,
+                    )
+                }
             }
         }
     }
@@ -495,31 +510,22 @@ class MainActivity : ComponentActivity() {
                                 onLatestVersionNameChange(
                                     if (hasUpdate) releaseInfo.versionName else BuildConfig.VERSION_NAME
                                 )
-                                if (hasUpdate && notifEnabled) {
-                                    val downloadUrl = Updater.getDownloadUrlForCurrentVariant(releaseInfo)
-                                    if (downloadUrl != null) {
-                                        val intent = Intent(Intent.ACTION_VIEW, downloadUrl.toUri())
-
-                                        val flags =
-                                            PendingIntent.FLAG_UPDATE_CURRENT or
-                                                (PendingIntent.FLAG_IMMUTABLE)
-                                        val pending = PendingIntent.getActivity(this@MainActivity, 1001, intent, flags)
-
-                                        val notif =
-                                            NotificationCompat
-                                                .Builder(this@MainActivity, "updates")
-                                                .setSmallIcon(R.drawable.update)
-                                                .setContentTitle(getString(R.string.update_available_title))
-                                                .setContentText(releaseInfo.versionName)
-                                                .setContentIntent(pending)
-                                                .setAutoCancel(true)
-                                                .build()
-
-                                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                                            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) ==
-                                            PackageManager.PERMISSION_GRANTED
-                                        ) {
+                                if (hasUpdate && notifEnabled && Updater.getDownloadUrlForCurrentVariant(releaseInfo) != null) {
+                                    val lastNotified = dataStore.get(LastNotifiedUpdateTagKey, "")
+                                    if (lastNotified != releaseInfo.tagName) {
+                                        val intent = Intent(this@MainActivity, MainActivity::class.java)
+                                            .putExtra(EXTRA_OPEN_UPDATER, true)
+                                        val pending = PendingIntent.getActivity(this@MainActivity, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                                        val notif = NotificationCompat.Builder(this@MainActivity, "updates")
+                                            .setSmallIcon(R.drawable.update)
+                                            .setContentTitle(getString(R.string.update_available_title))
+                                            .setContentText(getString(R.string.update_notification_text, releaseInfo.versionName))
+                                            .setContentIntent(pending)
+                                            .setAutoCancel(true)
+                                            .build()
+                                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
                                             NotificationManagerCompat.from(this@MainActivity).notify(1001, notif)
+                                            safeDataStoreEdit { it[LastNotifiedUpdateTagKey] = releaseInfo.tagName }
                                         }
                                     }
                                 }
@@ -591,6 +597,7 @@ class MainActivity : ComponentActivity() {
 
         val (selectedThemeColorInt) = rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
         val selectedThemeColor = Color(selectedThemeColorInt)
+        val useDynamicColor by rememberPreference(UseDynamicColorKey, defaultValue = false)
 
         val supportAskMessage = stringResource(R.string.support_ask_message)
 
@@ -602,6 +609,7 @@ class MainActivity : ComponentActivity() {
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
             themeColor = selectedThemeColor,
+            useDynamicColor = useDynamicColor,
         ) {
             val currentDensity = LocalDensity.current
             val windowInfo = LocalWindowInfo.current
@@ -736,10 +744,17 @@ class MainActivity : ComponentActivity() {
                             currentRoute!!.startsWith("search/")
                     }
 
-                val isLandscape = configuration.containerDpSize.width > configuration.containerDpSize.height
-                val isTablet = configuration.containerDpSize.width >= 600.dp
+                val adaptiveWindowPolicy =
+                    remember(configuration.containerDpSize) {
+                        AdaptiveWindowPolicy.fromWindow(
+                            widthDp = configuration.containerDpSize.width.value.toInt(),
+                            heightDp = configuration.containerDpSize.height.value.toInt(),
+                        )
+                    }
+                val isLandscape = adaptiveWindowPolicy.isLandscape
+                val isTablet = adaptiveWindowPolicy.isLargeScreen
 
-                val showRail = (isLandscape || isTablet) && !inSearchScreen
+                val showRail = adaptiveWindowPolicy.showNavigationRail && !inSearchScreen
 
                 val navPadding =
                     if (shouldShowNavigationBar && !showRail) {
@@ -897,11 +912,13 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     if (pendingIntent != null) {
+                        handleUpdateIntent(pendingIntent!!, navController)
                         handleWidgetTargetIntent(pendingIntent!!, navController)
                         handleRecognitionIntent(pendingIntent!!, navController)
                         handleDeepLinkIntent(pendingIntent!!, navController)
                         pendingIntent = null
                     } else {
+                        handleUpdateIntent(intent, navController)
                         handleWidgetTargetIntent(intent, navController)
                         handleRecognitionIntent(intent, navController)
                         handleDeepLinkIntent(intent, navController)

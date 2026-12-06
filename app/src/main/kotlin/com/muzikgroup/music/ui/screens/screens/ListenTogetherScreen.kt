@@ -125,6 +125,7 @@ fun ListenTogetherScreen(
     val userId by listenTogetherManager.userId.collectAsStateWithLifecycle()
     val pendingJoinRequests by listenTogetherManager.pendingJoinRequests.collectAsStateWithLifecycle()
     val pendingSuggestions by listenTogetherManager.pendingSuggestions.collectAsStateWithLifecycle()
+    val chatMessages by listenTogetherManager.chatMessages.collectAsStateWithLifecycle()
 
     val (listenTogetherInTopBar) = rememberPreference(ListenTogetherInTopBarKey, defaultValue = true)
     val shouldShowTopBar = showTopBar || listenTogetherInTopBar
@@ -136,6 +137,7 @@ fun ListenTogetherScreen(
     var isCreatingRoom by rememberSaveable { mutableStateOf(false) }
     var isJoiningRoom by rememberSaveable { mutableStateOf(false) }
     var joinErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatDraft by rememberSaveable { mutableStateOf("") }
 
     var selectedUserForMenu by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedUsername by rememberSaveable { mutableStateOf<String?>(null) }
@@ -303,6 +305,58 @@ fun ListenTogetherScreen(
                             }
                         },
                     )
+                }
+
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.listen_together_chat),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (chatMessages.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.listen_together_chat_empty),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                chatMessages.takeLast(20).forEach { message ->
+                                    Text(
+                                        text = "${message.username}: ${message.message}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = chatDraft,
+                                    onValueChange = { if (it.length <= 500) chatDraft = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    label = { Text(stringResource(R.string.listen_together_chat_message)) },
+                                )
+                                Button(
+                                    onClick = {
+                                        listenTogetherManager.sendChat(chatDraft)
+                                        chatDraft = ""
+                                    },
+                                    enabled = chatDraft.trim().isNotEmpty(),
+                                ) { Text(stringResource(R.string.listen_together_chat_send)) }
+                            }
+                        }
+                    }
                 }
 
                 // Pending join requests (host only)

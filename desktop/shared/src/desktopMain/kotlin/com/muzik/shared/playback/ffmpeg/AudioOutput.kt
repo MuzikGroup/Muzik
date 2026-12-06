@@ -65,8 +65,16 @@ internal fun audioOutputMixers(
     if (!configuredLine.isNullOrBlank()) return listOf(null)
     if (!osName.equals("Linux", ignoreCase = true)) return listOf(null) + mixers
     // Prefer system routes before Java Sound's default, which can select hardware or loopback devices.
-    return mixers.filter { it.name.endsWith(" [default]") } +
-        mixers.filter { it.name.endsWith(" [pipewire]") || it.name.endsWith(" [pulse]") } +
+    val preferred =
+        mixers.filter { it.name.endsWith(" [default]") } +
+            mixers.filter { it.name.endsWith(" [pipewire]") || it.name.endsWith(" [pulse]") }
+    val additionalSystemRoutes =
+        mixers.filter { mixer ->
+            mixer !in preferred &&
+                mixer.name != "Discard [null]" &&
+                !mixer.name.contains("[plughw:")
+        }
+    return preferred + additionalSystemRoutes +
         listOf(null)
 }
 

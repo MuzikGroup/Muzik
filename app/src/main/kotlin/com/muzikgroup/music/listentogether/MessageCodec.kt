@@ -176,6 +176,9 @@ class MessageCodec(
             is TransferHostPayload -> Listentogether.TransferHostPayload.newBuilder()
                 .setNewHostId(payload.newHostId)
                 .build()
+            is ChatPayload -> Listentogether.ChatPayload.newBuilder()
+                .setMessage(payload.message)
+                .build()
             is LinkRegisterPayload -> Listentogether.LinkRegisterPayload.newBuilder()
                 .setDeviceName(payload.deviceName)
                 .setDeviceType(payload.deviceType)
@@ -296,6 +299,10 @@ class MessageCodec(
             MessageTypes.KICKED -> {
                 val pb = Listentogether.KickedPayload.parseFrom(payloadBytes)
                 KickedPayload(pb.reason)
+            }
+            MessageTypes.CHAT -> {
+                val pb = Listentogether.ChatMessagePayload.parseFrom(payloadBytes)
+                ChatMessagePayload(pb.userId, pb.username, pb.message, pb.timestamp)
             }
             MessageTypes.SYNC_STATE -> {
                 val pb = Listentogether.SyncStatePayload.parseFrom(payloadBytes)

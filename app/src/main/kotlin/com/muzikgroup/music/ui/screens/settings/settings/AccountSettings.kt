@@ -217,10 +217,8 @@ fun AccountSettings(
                             it.startsWith("***ACCOUNT CHANNEL HANDLE*** =") -> accountChannelHandleValue = it.substringAfter("=")
                         }
                     }
-                    // Write all credentials atomically to DataStore and wait for completion
-                    // before restarting, preventing the race condition where the process
-                    // would be killed before async DataStore coroutines finished writing.
-                    accountSettingsViewModel.saveTokenAndRestart(
+                    // Write all credentials atomically without restarting the playback service.
+                    accountSettingsViewModel.saveToken(
                         context = context,
                         cookie = cookie,
                         visitorData = visitorDataValue,

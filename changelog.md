@@ -1,3 +1,22 @@
+---v8.2.7
+
+## What's New
+
+- Added a visible **Continue with Google** button in the sign-in screen for direct access to Google authentication.
+- The button uses Muzik’s existing YouTube Music session validation, so successful sign-in continues to preserve playback and queue state.
+
+---v8.2.6
+
+## What's New
+
+- The in-app updater now handles GitHub API failures and incomplete release responses with clear actionable errors instead of the misleading “No value for tag_name” message.
+- Android sign-in no longer restarts the process, preserving active playback, queue state and position while credentials are saved.
+
+## Improvements
+
+- Desktop Linux playback now discovers valid nonstandard audio mixer routes when the preferred routes are unavailable.
+- Android and desktop release metadata remain synchronized at 8.2.6, with updated signed APK and installer artifacts.
+
 ---v8.1.5
 
 ## What's New
