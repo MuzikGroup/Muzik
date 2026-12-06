@@ -255,6 +255,7 @@ import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.io.File
 import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlin.random.Random
@@ -1203,6 +1204,7 @@ class MusicService :
         }
 
         if (startupPrefs!![PersistentQueueKey] ?: true) {
+            cleanupTemporaryQueueFiles()
             val queueFile = filesDir.resolve(PERSISTENT_QUEUE_FILE)
             if (queueFile.exists()) {
                 runCatching {
@@ -1297,14 +1299,6 @@ class MusicService :
             }
         }
 
-        scope.launch {
-            while (isActive) {
-                delay(10.seconds)
-                if (cachedPersistentQueue && player.isPlaying) {
-                    saveQueueToDisk()
-                }
-            }
-        }
     }
 
     private fun createExoPlayer(prefs: Preferences? = null): ExoPlayer {
@@ -1491,6 +1485,13 @@ class MusicService :
         runCatching { filesDir.resolve(PERSISTENT_QUEUE_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
+        cleanupTemporaryQueueFiles()
+    }
+
+    private fun cleanupTemporaryQueueFiles() {
+        runCatching { filesDir.resolve("$PERSISTENT_QUEUE_FILE.tmp").delete() }
+        runCatching { filesDir.resolve("$PERSISTENT_AUTOMIX_FILE.tmp").delete() }
+        runCatching { filesDir.resolve("$PERSISTENT_PLAYER_STATE_FILE.tmp").delete() }
     }
 
     fun hasAudioFocusForPlayback(): Boolean = hasAudioFocus
@@ -3961,11 +3962,7 @@ class MusicService :
                 )
 
             runCatching {
-                filesDir.resolve(PERSISTENT_QUEUE_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistQueue)
-                    }
-                }
+                writeObjectAtomically(filesDir.resolve(PERSISTENT_QUEUE_FILE), persistQueue)
                 Timber.tag(TAG).d("Queue saved successfully")
             }.onFailure {
                 Timber.tag(TAG).e(it, "Failed to save queue")
@@ -3973,11 +3970,7 @@ class MusicService :
             }
 
             runCatching {
-                filesDir.resolve(PERSISTENT_AUTOMIX_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistAutomix)
-                    }
-                }
+                writeObjectAtomically(filesDir.resolve(PERSISTENT_AUTOMIX_FILE), persistAutomix)
                 Timber.tag(TAG).d("Automix saved successfully")
             }.onFailure {
                 Timber.tag(TAG).e(it, "Failed to save automix")
@@ -3985,11 +3978,7 @@ class MusicService :
             }
 
             runCatching {
-                filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistPlayerState)
-                    }
-                }
+                writeObjectAtomically(filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE), persistPlayerState)
                 Timber.tag(TAG).d("Player state saved successfully")
             }.onFailure {
                 Timber.tag(TAG).e(it, "Failed to save player state")
@@ -3998,6 +3987,18 @@ class MusicService :
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error during queue save operation")
             reportException(e)
+        }
+    }
+
+    private fun writeObjectAtomically(target: File, value: Any) {
+        val temporary = File(target.path + ".tmp")
+        try {
+            temporary.outputStream().use { fos ->
+                ObjectOutputStream(fos).use { oos -> oos.writeObject(value) }
+            }
+            check(temporary.renameTo(target)) { "Could not replace ${target.name}" }
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 
