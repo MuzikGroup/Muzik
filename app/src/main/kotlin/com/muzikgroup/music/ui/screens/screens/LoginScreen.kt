@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +47,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+
+private const val GOOGLE_SIGN_IN_URL =
+    "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,13 +183,28 @@ fun LoginScreen(navController: NavController) {
                     "Android",
                 )
                 webView = this
-                loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
+                loadUrl(GOOGLE_SIGN_IN_URL)
             }
         },
     )
 
     TopAppBar(
         title = { Text(stringResource(R.string.login)) },
+        actions = {
+            TextButton(
+                onClick = {
+                    webView?.apply {
+                        if (url != GOOGLE_SIGN_IN_URL) {
+                            loadUrl(GOOGLE_SIGN_IN_URL)
+                        } else {
+                            requestFocus()
+                        }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.continue_with_google))
+            }
+        },
         navigationIcon = {
             IconButton(
                 onClick = { completeLogin(navController::navigateUp) },
