@@ -192,6 +192,10 @@ sealed class ListenTogetherEvent {
         val username: String,
     ) : ListenTogetherEvent()
 
+    data class ChatMessage(
+        val payload: ChatMessagePayload,
+    ) : ListenTogetherEvent()
+
     // Playback events
     data class PlaybackSync(
         val action: PlaybackActionPayload,
@@ -283,6 +287,9 @@ class ListenTogetherClient
         // Suggestions: pending items visible to host
         private val _pendingSuggestions = MutableStateFlow<List<SuggestionReceivedPayload>>(emptyList())
         val pendingSuggestions: StateFlow<List<SuggestionReceivedPayload>> = _pendingSuggestions.asStateFlow()
+
+        private val _chatMessages = MutableStateFlow<List<ChatMessagePayload>>(emptyList())
+        val chatMessages: StateFlow<List<ChatMessagePayload>> = _chatMessages.asStateFlow()
 
         // Blocked usernames (internal list for privacy)
         private val _blockedUsernames = MutableStateFlow<Set<String>>(emptySet())
@@ -1264,6 +1271,13 @@ class ListenTogetherClient
                         emitEvent(ListenTogetherEvent.Kicked(payload.reason))
                     }
 
+                    MessageTypes.CHAT -> {
+                        val payload = codec.decodePayload(msgType, payloadBytes) as? ChatMessagePayload ?: return
+                        if (payload.message.isBlank() || payload.message.length > MAX_CHAT_MESSAGE_LENGTH) return
+                        _chatMessages.value = (_chatMessages.value + payload).takeLast(200)
+                        emitEvent(ListenTogetherEvent.ChatMessage(payload))
+                    }
+
                     MessageTypes.SYNC_PLAYBACK -> {
                         val payload = codec.decodePayload(msgType, payloadBytes) as? PlaybackActionPayload ?: return
                         if (!acceptPlaybackRevision(payload.revision)) {
@@ -1685,6 +1699,7 @@ class ListenTogetherClient
             _userId.value = null
             _pendingJoinRequests.value = emptyList()
             _bufferingUsers.value = emptyList()
+            _chatMessages.value = emptyList()
             lastPlaybackRevision.set(0L)
 
             // Clear from persistent storage
@@ -1820,6 +1835,20 @@ class ListenTogetherClient
             scope.launch(Dispatchers.Main) {
                 Toast.makeText(context, context.getString(R.string.listen_together_suggestion_sent), Toast.LENGTH_SHORT).show()
             }
+        }
+
+        /** Send a bounded in-room chat message; the server remains authoritative for sender data. */
+        fun sendChat(message: String) {
+            if (!isInRoom) {
+                log(LogLevel.ERROR, "Cannot send chat", "Not in room")
+                return
+            }
+            val normalized = message.trim()
+            if (normalized.isEmpty() || normalized.length > MAX_CHAT_MESSAGE_LENGTH) {
+                log(LogLevel.WARNING, "Skipping chat message", "Message must be 1-$MAX_CHAT_MESSAGE_LENGTH characters")
+                return
+            }
+            sendMessage(MessageTypes.CHAT, ChatPayload(normalized))
         }
 
         /**

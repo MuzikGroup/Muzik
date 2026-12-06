@@ -146,6 +146,7 @@ class ListenTogetherManager
         val events = client.events
         val blockedUsernames = client.blockedUsernames
         val pendingSuggestions = client.pendingSuggestions
+        val chatMessages = client.chatMessages
 
         val isInRoom: Boolean get() = client.isInRoom
         val isHost: Boolean get() = client.isHost
@@ -2001,6 +2002,9 @@ class ListenTogetherManager
          * Suggest the given track to the host (guest only)
          */
         fun suggestTrack(track: TrackInfo) = client.suggestTrack(track)
+
+        /** Send a validated message to the current room. */
+        fun sendChat(message: String) = client.sendChat(message)
 
         /**
          * Approve a suggestion (host only)

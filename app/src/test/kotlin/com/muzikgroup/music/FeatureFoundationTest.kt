@@ -1,10 +1,19 @@
 package com.muzikgroup.music
 
+import com.muzikgroup.music.analytics.ListeningIntelligence
+import com.muzikgroup.music.analytics.ListeningSample
 import com.muzikgroup.music.backup.BackupEntryDigest
 import com.muzikgroup.music.backup.BackupManifest
+import com.muzikgroup.music.backup.EncryptedBackupArchive
+import com.muzikgroup.music.backup.PersonalDataExportDocument
+import com.muzikgroup.music.backup.PersonalExportRow
+import com.muzikgroup.music.backup.PersonalExportSection
 import com.muzikgroup.music.listentogether.SocialChatMessage
 import com.muzikgroup.music.listentogether.SocialMessageBuffer
 import com.muzikgroup.music.playlist.BooleanField
+import com.muzikgroup.music.playlist.CollaborativePlaylistOperation
+import com.muzikgroup.music.playlist.CollaborativePlaylistReducer
+import com.muzikgroup.music.playlist.CollaborativePlaylistState
 import com.muzikgroup.music.playlist.NumberField
 import com.muzikgroup.music.playlist.SmartPlaylistDefinition
 import com.muzikgroup.music.playlist.SmartPlaylistRule
@@ -77,5 +86,48 @@ class FeatureFoundationTest {
         assertEquals(listOf("a", "b"), buffer.snapshot().map { it.id })
         buffer.add(SocialChatMessage("c", "u", "User", "last", 30))
         assertEquals(listOf("b", "c"), buffer.snapshot().map { it.id })
+    }
+
+    @Test fun collaborativeReducerIsIdempotentAndReportsFutureRevision() {
+        val initial = CollaborativePlaylistState("p", "Shared")
+        val add = CollaborativePlaylistOperation.Add("a", "alice", 1, 0, "song-a", 0)
+        val future = CollaborativePlaylistOperation.Remove("f", "bob", 2, 99, "song-a")
+        val once = CollaborativePlaylistReducer.merge(initial, listOf(add, future))
+        val twice = CollaborativePlaylistReducer.merge(once.state, listOf(add, future))
+        assertEquals(listOf("song-a"), once.state.songs)
+        assertEquals(once.state, twice.state)
+        assertEquals(1, once.conflicts.size)
+    }
+
+    @Test fun encryptedBackupRoundTripsAndRejectsWrongPassword() {
+        val encrypted = EncryptedBackupArchive.encrypt("private backup".toByteArray(), "correct horse".toCharArray())
+        assertEquals("private backup", String(EncryptedBackupArchive.decrypt(encrypted, "correct horse".toCharArray())))
+        assertFalse(runCatching { EncryptedBackupArchive.decrypt(encrypted, "wrong pass".toCharArray()) }.isSuccess)
+    }
+
+    @Test fun personalExportRedactsSecretsAndIsDeterministic() {
+        val redacted = PersonalDataExportDocument.redactSettings(
+            mapOf("theme" to "blue", "cookie" to "secret", "app_lock_verifier" to "hash"),
+        )
+        assertEquals("blue", redacted["theme"])
+        assertEquals(null, redacted["cookie"])
+        val document = PersonalDataExportDocument(
+            generatedAtEpochMs = 1,
+            sections = mapOf(PersonalExportSection.SETTINGS to listOf(PersonalExportRow(redacted))),
+        )
+        assertTrue(document.renderJson().contains("\"formatVersion\":1"))
+        assertFalse(document.renderJson().contains("secret"))
+    }
+
+    @Test fun listeningIntelligenceRanksArtistsByMinutesAndTracksCompletion() {
+        val insights = ListeningIntelligence.artists(
+            listOf(
+                ListeningSample("s1", "a", "Artist", null, null, 1, 120_000, 120_000, true),
+                ListeningSample("s2", "a", "Artist", null, null, 2, 60_000, 120_000, false),
+            ),
+        )
+        assertEquals("a", insights.single().id)
+        assertEquals(3, insights.single().minutes)
+        assertEquals(50, insights.single().completionRate)
     }
 }
