@@ -22,7 +22,7 @@ import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
 
-val DefaultThemeColor = Color(0xFFED5564)
+val DefaultThemeColor = Color(0xFF1E88E5)
 
 @Composable
 fun MuzikTheme(
@@ -31,10 +31,8 @@ fun MuzikTheme(
     themeColor: Color = DefaultThemeColor,
     content: @Composable () -> Unit,
 ) {
-    // Always derive the scheme from the Muzik brand seed. Previously the app fell back to
-    // wallpaper-derived Material You colors on Android 12+ whenever the default theme color was
-    // active, which made a fresh install render in whatever accent the user's wallpaper produced
-    // (most commonly blue) instead of the Muzik red brand palette.
+    // Always derive the scheme from the selected Muzik seed color. A fresh install now defaults to
+    // the Blue palette; users with an explicitly saved palette keep that selection.
     val baseColorScheme =
         rememberDynamicColorScheme(
             seedColor = themeColor,
