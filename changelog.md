@@ -1,3 +1,10 @@
+---v8.2.7
+
+## What's New
+
+- Added a visible **Continue with Google** button in the sign-in screen for direct access to Google authentication.
+- The button uses Muzik’s existing YouTube Music session validation, so successful sign-in continues to preserve playback and queue state.
+
 ---v8.2.6
 
 ## What's New
