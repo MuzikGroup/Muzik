@@ -1901,6 +1901,7 @@ fun BottomSheetPlayer(
                                     isPlayerExpanded = isExpandedProvider,
                                     isLandscape = true,
                                     isListenTogetherGuest = isListenTogetherGuest,
+                                    artworkEdgeColors = gradientColors,
                                 )
                             }
                         }
@@ -1963,6 +1964,7 @@ fun BottomSheetPlayer(
                                     modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
                                     isPlayerExpanded = isExpandedProvider,
                                     isListenTogetherGuest = isListenTogetherGuest,
+                                    artworkEdgeColors = gradientColors,
                                 )
                             }
                         }
