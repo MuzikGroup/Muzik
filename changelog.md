@@ -1,3 +1,21 @@
+---v8.2.8
+
+## What's New
+
+- The sign-in screen is now a complete premium neomorphic login form: a squircle Muzik logo card, soft glowing circles and a ring, a big "Welcome" headline, raised input fields with leading icons and a glossy blue Login button with an arrow badge, styled after a mobile-first reference design
+- Two working credential fields on the sign-in screen: a masked InnerTube-cookie field with a lock/unlock reveal toggle and an optional Visitor data field, both saved through the same validated token flow as Account settings
+- A dark-mode toggle in the top-right corner of the sign-in screen flips the whole app between light and dark themes instantly
+- "Remember me" on the sign-in screen controls whether your stored credentials are pre-filled next time, and "How do I get a token?" opens a built-in guide covering both the Google and token flows
+- The "Or continue with" row now carries real quick actions: a Google "G" tile that starts the WebView sign-in and a token tile that opens the full template editor
+- The sign-in screen ships in both light and dark themes that follow the app's dark-mode setting, not just the system theme
+
+## Improvements
+
+- An invalid token now shows an inline error under the Login button (it must contain a SAPISID cookie) instead of failing silently, with pointers to Google sign-in or the template editor
+- Sign-in no longer opens a bare Google page: the Google login WebView sits under its own title bar with a live progress bar, and its backdrop matches your theme so slow networks never flash a blank white screen
+- "Use an access token" now lives directly on the sign-in screen with the same validation as Account settings, so advanced token login is one tap away
+- Fixed the login title bar overlapping the top of the Google login page on some screens
+
 ---v8.2.6
 
 ## What's New

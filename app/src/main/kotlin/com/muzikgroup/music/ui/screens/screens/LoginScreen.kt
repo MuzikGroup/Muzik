@@ -32,14 +32,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import android.content.Intent
 import androidx.compose.runtime.Composable
@@ -55,14 +62,23 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +95,7 @@ import com.muzikgroup.music.constants.AccountNameKey
 import com.muzikgroup.music.constants.DataSyncIdKey
 import com.muzikgroup.music.constants.DarkModeKey
 import com.muzikgroup.music.constants.InnerTubeCookieKey
+import com.muzikgroup.music.constants.LoginRememberCredentialsKey
 import com.muzikgroup.music.constants.VisitorDataKey
 import com.muzikgroup.music.ui.component.IconButton
 import com.muzikgroup.music.ui.component.InfoLabel
@@ -91,6 +108,7 @@ import com.muzikgroup.music.utils.reportException
 import com.muzikgroup.music.utils.safeDataStoreEdit
 import com.muzikgroup.music.viewmodels.AccountSettingsViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -116,6 +134,7 @@ private data class LoginPalette(
     val accentTop: Color,
     val accentBottom: Color,
     val accentGlow: Color,
+    val error: Color,
 ) {
     companion object {
         fun light() =
@@ -135,6 +154,7 @@ private data class LoginPalette(
                 accentTop = Color(0xFF4B7BF5),
                 accentBottom = Color(0xFF1E4FD8),
                 accentGlow = Color(0x663D6EF0),
+                error = Color(0xFFD64545),
             )
 
         fun dark() =
@@ -154,6 +174,7 @@ private data class LoginPalette(
                 accentTop = Color(0xFF5B86FF),
                 accentBottom = Color(0xFF2757DE),
                 accentGlow = Color(0x663D6EF0),
+                error = Color(0xFFFF7B7B),
             )
     }
 }
@@ -281,31 +302,200 @@ private fun GlossyAccentButton(
 }
 
 /**
- * The redesigned sign-in landing screen: neomorphic light/dark design with a
- * squircle logo card, welcome headline, glossy "Sign in with Google" call to
- * action and a functional access-token alternative. Nothing here is
- * decorative-but-dead: every interactive element performs a real action.
+ * Neomorphic single-line input pill mirroring the reference design's
+ * Username / Password fields: leading icon, placeholder, optional secret
+ * masking and an optional trailing toggle. Fully functional — it feeds the
+ * token login.
+ */
+@Composable
+private fun NeoInputField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    hint: String,
+    leadingIcon: Int,
+    palette: LoginPalette,
+    modifier: Modifier = Modifier,
+    masked: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onImeAction: (() -> Unit)? = null,
+) {
+    NeoCard(
+        modifier = modifier.height(58.dp),
+        shape = RoundedCornerShape(percent = 50),
+        palette = palette,
+        elevation = 10.dp,
+        contentPadding = PaddingValues(horizontal = 18.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(leadingIcon),
+                contentDescription = null,
+                tint = palette.hintText,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.weight(1f)) {
+                if (value.text.isEmpty()) {
+                    Text(
+                        text = hint,
+                        color = palette.hintText.copy(alpha = 0.75f),
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle =
+                        TextStyle(
+                            color = palette.heading,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    visualTransformation =
+                        if (masked) {
+                            PasswordVisualTransformation()
+                        } else {
+                            VisualTransformation.None
+                        },
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = if (masked) KeyboardType.Password else KeyboardType.Ascii,
+                            imeAction = ImeAction.Done,
+                        ),
+                    keyboardActions = KeyboardActions(onDone = { onImeAction?.invoke() }),
+                    cursorBrush = SolidColor(palette.accentTop),
+                )
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+/**
+ * Square neomorphic quick-action tile (the reference design's social row):
+ * used for Google sign-in and the advanced token template editor.
+ */
+@Composable
+private fun SocialSquircle(
+    palette: LoginPalette,
+    contentDescriptionText: String,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(68.dp)
+                .semantics { contentDescription = contentDescriptionText }
+                .shadow(
+                    elevation = 12.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    clip = false,
+                    ambientColor = palette.cardShadow,
+                    spotColor = palette.cardShadow,
+                )
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(palette.cardTop, palette.cardBottom)))
+                .border(1.dp, palette.cardBorder, RoundedCornerShape(22.dp))
+                .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        icon()
+    }
+}
+
+/**
+ * The redesigned sign-in landing screen, matched to the premium neomorphic
+ * login-form reference: logo squircle, welcome headline, a functional token
+ * form (cookie + optional visitor data), remember-me, help link, glossy
+ * login button and real quick actions. Nothing here is decorative-but-dead:
+ * every interactive element performs a real action.
  */
 @Composable
 private fun LoginWelcomeContent(
     palette: LoginPalette,
+    isDarkTheme: Boolean,
+    rememberCredentials: Boolean,
+    onRememberChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onBackLong: () -> Unit,
+    onToggleTheme: () -> Unit,
     onGoogleSignIn: () -> Unit,
     onTokenSignIn: () -> Unit,
+    onSubmitToken: (cookie: String, visitorData: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    // Pre-fill from the stored credentials when "Remember me" is enabled —
+    // the same behavior the old advanced dialog had.
+    val (storedCookie, _) = rememberPreference(InnerTubeCookieKey, "")
+    val (storedVisitorData, _) = rememberPreference(VisitorDataKey, "")
+
+    var cookieValue by remember { mutableStateOf(TextFieldValue(if (rememberCredentials) storedCookie else "")) }
+    var visitorValue by remember { mutableStateOf(TextFieldValue(if (rememberCredentials) storedVisitorData else "")) }
+    var cookieMasked by remember { mutableStateOf(true) }
+    var formError by remember { mutableStateOf<String?>(null) }
+    var showTokenHelp by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+
+    fun submitTokenLogin() {
+        if (submitting) return
+
+        val raw = cookieValue.text.trim()
+        val cookie =
+            when {
+                raw.startsWith("***INNERTUBE COOKIE***") ->
+                    // Tolerate a pasted (single-line) template as well as a raw cookie.
+                    raw.substringAfter("***INNERTUBE COOKIE*** =").substringBefore("***").trim()
+                else -> raw
+            }
+
+        val valid =
+            cookie.isNotEmpty() &&
+                runCatching { "SAPISID" in parseCookieString(cookie) }.getOrDefault(false)
+
+        if (!valid) {
+            formError = context.getString(R.string.login_error_invalid_token)
+            return
+        }
+
+        formError = null
+        submitting = true
+        onSubmitToken(cookie, visitorValue.text.trim())
+        // The app restarts on success. If DataStore failed and no restart
+        // happens, re-enable the button after a short grace period.
+        coroutineScope.launch {
+            delay(5000)
+            submitting = false
+        }
+    }
     Box(
         modifier =
             modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(palette.bgTop, palette.bgBottom))),
     ) {
-        // Decorative soft glows, echoing the reference layout.
-        GlowCircle(340.dp, palette.glowA, Modifier.align(Alignment.TopStart).offset((-150).dp, (-140).dp))
-        GlowCircle(240.dp, palette.glowB, Modifier.align(Alignment.CenterEnd).offset(120.dp, 0.dp))
-        GlowCircle(200.dp, palette.glowA, Modifier.align(Alignment.BottomStart).offset((-80).dp, 160.dp))
-        GlowCircle(120.dp, palette.glowC, Modifier.align(Alignment.TopEnd).offset(30.dp, 110.dp))
+        // Decorative soft glows + a thin ring, echoing the reference layout.
+        GlowCircle(420.dp, palette.glowA, Modifier.align(Alignment.TopStart).offset((-170).dp, (-150).dp))
+        GlowCircle(150.dp, palette.glowB, Modifier.align(Alignment.TopEnd).offset(40.dp, 120.dp))
+        GlowCircle(300.dp, palette.glowC, Modifier.align(Alignment.CenterEnd).offset(150.dp, (-40).dp))
+        GlowCircle(320.dp, palette.glowA, Modifier.align(Alignment.BottomStart).offset((-140).dp, (-40).dp))
+        GlowCircle(380.dp, palette.glowC, Modifier.align(Alignment.BottomEnd).offset(120.dp, 200.dp))
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset((-120).dp, (-80).dp)
+                .size(360.dp)
+                .border(1.5.dp, palette.glowA, CircleShape),
+        )
 
         Column(
             modifier =
@@ -318,7 +508,11 @@ private fun LoginWelcomeContent(
         ) {
             Spacer(Modifier.height(8.dp))
 
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 IconButton(
                     onClick = onBack,
                     onLongClick = onBackLong,
@@ -337,14 +531,33 @@ private fun LoginWelcomeContent(
                         )
                     }
                 }
+
+                IconButton(
+                    onClick = onToggleTheme,
+                    onLongClick = onToggleTheme,
+                ) {
+                    NeoCard(
+                        modifier = Modifier.size(46.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        palette = palette,
+                        elevation = 8.dp,
+                    ) {
+                        Icon(
+                            painterResource(if (isDarkTheme) R.drawable.light_mode else R.drawable.dark_mode),
+                            contentDescription = null,
+                            tint = palette.heading,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(28.dp))
 
             // Squircle logo card
             NeoCard(
-                modifier = Modifier.size(116.dp),
-                shape = RoundedCornerShape(34.dp),
+                modifier = Modifier.size(132.dp),
+                shape = RoundedCornerShape(38.dp),
                 palette = palette,
                 elevation = 16.dp,
             ) {
@@ -352,7 +565,7 @@ private fun LoginWelcomeContent(
                     painter = painterResource(R.drawable.muzik_m),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(68.dp),
                 )
             }
 
@@ -361,7 +574,7 @@ private fun LoginWelcomeContent(
             Text(
                 text = stringResource(R.string.login_welcome_title),
                 color = palette.heading,
-                fontSize = 32.sp,
+                fontSize = 34.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
             )
@@ -407,16 +620,153 @@ private fun LoginWelcomeContent(
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
 
-            GlossyAccentButton(
-                text = stringResource(R.string.login_google_cta),
+            // Credential fields — the reference design's Username/Password
+            // slots, mapped to Muzik's real token login. The cookie is the
+            // secret (masked, with a reveal toggle); visitor data is optional.
+            NeoInputField(
+                value = cookieValue,
+                onValueChange = {
+                    cookieValue = it
+                    formError = null
+                },
+                hint = stringResource(R.string.login_token_hint),
+                leadingIcon = R.drawable.key,
                 palette = palette,
                 modifier = Modifier.fillMaxWidth(),
-                onClick = onGoogleSignIn,
+                masked = cookieMasked,
+                trailing = {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxHeight()
+                                .width(40.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .clickable { cookieMasked = !cookieMasked },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(if (cookieMasked) R.drawable.lock else R.drawable.lock_open),
+                            contentDescription = null,
+                            tint = palette.hintText,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+                onImeAction = ::submitTokenLogin,
             )
 
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(14.dp))
+
+            NeoInputField(
+                value = visitorValue,
+                onValueChange = {
+                    visitorValue = it
+                    formError = null
+                },
+                hint = stringResource(R.string.login_visitor_hint),
+                leadingIcon = R.drawable.token,
+                palette = palette,
+                modifier = Modifier.fillMaxWidth(),
+                onImeAction = ::submitTokenLogin,
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onRememberChange(!rememberCredentials) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val checkShape = RoundedCornerShape(8.dp)
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(24.dp)
+                                .shadow(
+                                    elevation = 4.dp,
+                                    shape = checkShape,
+                                    clip = false,
+                                    ambientColor = palette.cardShadow,
+                                    spotColor = palette.cardShadow,
+                                )
+                                .clip(checkShape)
+                                .background(
+                                    if (rememberCredentials) {
+                                        Brush.verticalGradient(listOf(palette.accentTop, palette.accentBottom))
+                                    } else {
+                                        Brush.verticalGradient(listOf(palette.cardTop, palette.cardBottom))
+                                    },
+                                )
+                                .border(
+                                    1.dp,
+                                    if (rememberCredentials) Color.White.copy(alpha = 0.3f) else palette.cardBorder,
+                                    checkShape,
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (rememberCredentials) {
+                            Icon(
+                                painterResource(R.drawable.check),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.login_remember_me),
+                        color = palette.heading,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.login_token_help_link),
+                    color = palette.accentTop,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = { showTokenHelp = true })
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            GlossyAccentButton(
+                text = stringResource(R.string.login),
+                palette = palette,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = ::submitTokenLogin,
+            )
+
+            formError?.let { message ->
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = message,
+                    color = palette.error,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(Modifier.height(26.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -446,30 +796,35 @@ private fun LoginWelcomeContent(
 
             Spacer(Modifier.height(20.dp))
 
-            // Functional alternative: advanced token login (same flow as Account settings)
-            NeoCard(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .clickable(onClick = onTokenSignIn),
-                shape = RoundedCornerShape(percent = 50),
-                palette = palette,
-                elevation = 10.dp,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                SocialSquircle(
+                    palette = palette,
+                    contentDescriptionText = stringResource(R.string.login_google_cta),
+                    onClick = onGoogleSignIn,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.google_g),
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+
+                Spacer(Modifier.width(18.dp))
+
+                SocialSquircle(
+                    palette = palette,
+                    contentDescriptionText = stringResource(R.string.advanced_login),
+                    onClick = onTokenSignIn,
+                ) {
                     Icon(
                         painterResource(R.drawable.token),
                         contentDescription = null,
-                        tint = palette.hintText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.advanced_login),
-                        color = palette.heading,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        tint = palette.heading,
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }
@@ -487,6 +842,19 @@ private fun LoginWelcomeContent(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showTokenHelp) {
+        AlertDialog(
+            onDismissRequest = { showTokenHelp = false },
+            title = { Text(stringResource(R.string.login_help_title)) },
+            text = { Text(stringResource(R.string.login_help_body), fontSize = 14.sp) },
+            confirmButton = {
+                TextButton(onClick = { showTokenHelp = false }) {
+                    Text(stringResource(R.string.dismiss))
+                }
+            },
+        )
     }
 }
 
@@ -508,7 +876,7 @@ fun LoginScreen(navController: NavController) {
 
     // Respect the app's in-app dark mode preference (not just the system one).
     val isSystemDark = isSystemInDarkTheme()
-    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+    val (darkTheme, setDarkTheme) = rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val useDarkTheme =
         remember(darkTheme, isSystemDark) {
             if (darkTheme == DarkMode.AUTO) isSystemDark else darkTheme == DarkMode.ON
@@ -524,6 +892,7 @@ fun LoginScreen(navController: NavController) {
     val (accountNamePref, _) = rememberPreference(AccountNameKey, "")
     val (accountEmailPref, _) = rememberPreference(AccountEmailKey, "")
     val (accountChannelHandlePref, _) = rememberPreference(AccountChannelHandleKey, "")
+    val (rememberCredentials, setRememberCredentials) = rememberPreference(LoginRememberCredentialsKey, true)
 
     fun completeLogin(onClose: () -> Unit) {
         if (isCompletingLogin) return
@@ -601,10 +970,25 @@ fun LoginScreen(navController: NavController) {
     if (!showWebView) {
         LoginWelcomeContent(
             palette = palette,
+            isDarkTheme = useDarkTheme,
+            rememberCredentials = rememberCredentials,
+            onRememberChange = setRememberCredentials,
             onBack = { completeLogin(navController::navigateUp) },
             onBackLong = { completeLogin(navController::backToMain) },
+            onToggleTheme = { setDarkTheme(if (useDarkTheme) DarkMode.OFF else DarkMode.ON) },
             onGoogleSignIn = { showWebView = true },
             onTokenSignIn = { showTokenEditor = true },
+            onSubmitToken = { cookie, visitorData ->
+                accountSettingsViewModel.saveTokenAndRestart(
+                    context = context,
+                    cookie = cookie,
+                    visitorData = visitorData.ifEmpty { visitorDataPref },
+                    dataSyncId = dataSyncIdPref,
+                    accountName = accountNamePref,
+                    accountEmail = accountEmailPref,
+                    accountChannelHandle = accountChannelHandlePref,
+                )
+            },
         )
 
         BackHandler {

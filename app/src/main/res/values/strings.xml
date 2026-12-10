@@ -273,6 +273,13 @@
     <string name="login_google_cta">Sign in with Google</string>
     <string name="login_or_continue_with">OR CONTINUE WITH</string>
     <string name="login_footer_tagline">PLAY • DISCOVER • SYNC EVERYWHERE</string>
+    <string name="login_remember_me">Remember me</string>
+    <string name="login_token_hint">Paste your InnerTube cookie</string>
+    <string name="login_visitor_hint">Visitor data (optional)</string>
+    <string name="login_token_help_link">How do I get a token?</string>
+    <string name="login_error_invalid_token">That token isn\'t valid yet — it must include a SAPISID cookie. Continue with Google below, or tap the token button for the full template editor.</string>
+    <string name="login_help_title">How to sign in</string>
+    <string name="login_help_body">Continue with Google (easiest): tap the Google button below and pick your account — Muzik signs in to YouTube Music automatically.\n\nInnerTube token (advanced):\n1. Sign in to music.youtube.com in a desktop browser\n2. Open DevTools -> Application -> Cookies and copy the whole cookie value\n3. Optional: copy the X-Goog-Visitor-Id request header into the Visitor data field\n4. Paste the cookie above and tap Login\n\nHave the full ***INNERTUBE COOKIE*** template? Tap the token button instead — it accepts the whole template.</string>
 
     <string name="content_language">Default content language</string>
     <string name="content_country">Default content country</string>
