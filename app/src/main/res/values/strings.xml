@@ -267,6 +267,12 @@
     <string name="login">Login</string>
     <string name="not_logged_in">Not logged in</string>
     <string name="login_failed">Login failed</string>
+    <string name="login_welcome_title">Welcome</string>
+    <string name="login_welcome_subtitle">Sign in to continue</string>
+    <string name="login_youtube_info">Sync your library, playlists, likes and history with your YouTube Music account.</string>
+    <string name="login_google_cta">Sign in with Google</string>
+    <string name="login_or_continue_with">OR CONTINUE WITH</string>
+    <string name="login_footer_tagline">PLAY • DISCOVER • SYNC EVERYWHERE</string>
 
     <string name="content_language">Default content language</string>
     <string name="content_country">Default content country</string>

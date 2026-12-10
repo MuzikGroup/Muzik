@@ -8,13 +8,37 @@ package com.muzikgroup.music.ui.screens
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import android.content.Intent
@@ -24,29 +48,447 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.muzikgroup.innertube.YouTube
+import com.muzikgroup.innertube.utils.parseCookieString
 import com.muzikgroup.music.LocalPlayerAwareWindowInsets
 import com.muzikgroup.music.R
 import com.muzikgroup.music.constants.AccountChannelHandleKey
 import com.muzikgroup.music.constants.AccountEmailKey
 import com.muzikgroup.music.constants.AccountNameKey
 import com.muzikgroup.music.constants.DataSyncIdKey
+import com.muzikgroup.music.constants.DarkModeKey
 import com.muzikgroup.music.constants.InnerTubeCookieKey
 import com.muzikgroup.music.constants.VisitorDataKey
 import com.muzikgroup.music.ui.component.IconButton
+import com.muzikgroup.music.ui.component.InfoLabel
+import com.muzikgroup.music.ui.component.TextFieldDialog
+import com.muzikgroup.music.ui.screens.settings.DarkMode
 import com.muzikgroup.music.ui.utils.backToMain
+import com.muzikgroup.music.utils.rememberEnumPreference
+import com.muzikgroup.music.utils.rememberPreference
 import com.muzikgroup.music.utils.reportException
 import com.muzikgroup.music.utils.safeDataStoreEdit
+import com.muzikgroup.music.viewmodels.AccountSettingsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+
+/**
+ * Neomorphic palette for the sign-in experience. Two variants (light / dark)
+ * that mirror the app's DarkMode preference, so the screen never fights the
+ * rest of the UI.
+ */
+private data class LoginPalette(
+    val bgTop: Color,
+    val bgBottom: Color,
+    val glowA: Color,
+    val glowB: Color,
+    val glowC: Color,
+    val cardTop: Color,
+    val cardBottom: Color,
+    val cardBorder: Color,
+    val cardShadow: Color,
+    val heading: Color,
+    val subText: Color,
+    val hintText: Color,
+    val accentTop: Color,
+    val accentBottom: Color,
+    val accentGlow: Color,
+) {
+    companion object {
+        fun light() =
+            LoginPalette(
+                bgTop = Color(0xFFF5F8FF),
+                bgBottom = Color(0xFFE1EAFB),
+                glowA = Color(0x8CA8C2FF),
+                glowB = Color(0x597FA6FF),
+                glowC = Color(0xCCE4EDFF),
+                cardTop = Color(0xFFFBFDFF),
+                cardBottom = Color(0xFFE7EEFA),
+                cardBorder = Color(0xFFFFFFFF),
+                cardShadow = Color(0x8CA7B8DC),
+                heading = Color(0xFF1B2559),
+                subText = Color(0xFF8090B5),
+                hintText = Color(0xFF5F6F98),
+                accentTop = Color(0xFF4B7BF5),
+                accentBottom = Color(0xFF1E4FD8),
+                accentGlow = Color(0x663D6EF0),
+            )
+
+        fun dark() =
+            LoginPalette(
+                bgTop = Color(0xFF0D1120),
+                bgBottom = Color(0xFF131A2E),
+                glowA = Color(0x592E4273),
+                glowB = Color(0x4D22325A),
+                glowC = Color(0x991B2540),
+                cardTop = Color(0xFF26304A),
+                cardBottom = Color(0xFF1B2338),
+                cardBorder = Color(0xFF3D4A70),
+                cardShadow = Color(0xB3040711),
+                heading = Color(0xFFE9EEFF),
+                subText = Color(0xFF8C9AC0),
+                hintText = Color(0xFFA6B3D4),
+                accentTop = Color(0xFF5B86FF),
+                accentBottom = Color(0xFF2757DE),
+                accentGlow = Color(0x663D6EF0),
+            )
+    }
+}
+
+/**
+ * Soft radial "glow" circle used as background decoration. Radial gradients
+ * fade to transparent, so this renders consistently on every API level
+ * (no Modifier.blur needed).
+ */
+@Composable
+private fun GlowCircle(
+    diameter: Dp,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .size(diameter)
+                .background(
+                    Brush.radialGradient(listOf(color, Color.Transparent)),
+                    CircleShape,
+                ),
+    )
+}
+
+/**
+ * Raised neomorphic surface: subtle elevation shadow, soft vertical surface
+ * gradient and a bright 1dp edge highlight that produces the embossed look
+ * from the reference design.
+ */
+@Composable
+private fun NeoCard(
+    modifier: Modifier = Modifier,
+    shape: Shape,
+    palette: LoginPalette,
+    elevation: Dp = 10.dp,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier =
+            modifier
+                .shadow(
+                    elevation = elevation,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = palette.cardShadow,
+                    spotColor = palette.cardShadow,
+                )
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(palette.cardTop, palette.cardBottom)))
+                .border(1.dp, palette.cardBorder, shape)
+                .padding(contentPadding),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/**
+ * Glossy blue gradient pill button with an inner top-gloss highlight and a
+ * translucent circular arrow badge — the primary call-to-action.
+ */
+@Composable
+private fun GlossyAccentButton(
+    text: String,
+    palette: LoginPalette,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier =
+            modifier
+                .height(58.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = palette.accentGlow,
+                    spotColor = palette.accentGlow,
+                )
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(palette.accentTop, palette.accentBottom)))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), shape)
+                .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Top gloss highlight
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.30f), Color.Transparent)
+                    )
+                ),
+        )
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.align(Alignment.Center),
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 10.dp)
+                .size(38.dp)
+                .background(Color.White.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.arrow_forward),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The redesigned sign-in landing screen: neomorphic light/dark design with a
+ * squircle logo card, welcome headline, glossy "Sign in with Google" call to
+ * action and a functional access-token alternative. Nothing here is
+ * decorative-but-dead: every interactive element performs a real action.
+ */
+@Composable
+private fun LoginWelcomeContent(
+    palette: LoginPalette,
+    onBack: () -> Unit,
+    onBackLong: () -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onTokenSignIn: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(palette.bgTop, palette.bgBottom))),
+    ) {
+        // Decorative soft glows, echoing the reference layout.
+        GlowCircle(340.dp, palette.glowA, Modifier.align(Alignment.TopStart).offset((-150).dp, (-140).dp))
+        GlowCircle(240.dp, palette.glowB, Modifier.align(Alignment.CenterEnd).offset(120.dp, 0.dp))
+        GlowCircle(200.dp, palette.glowA, Modifier.align(Alignment.BottomStart).offset((-80).dp, 160.dp))
+        GlowCircle(120.dp, palette.glowC, Modifier.align(Alignment.TopEnd).offset(30.dp, 110.dp))
+
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(8.dp))
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                IconButton(
+                    onClick = onBack,
+                    onLongClick = onBackLong,
+                ) {
+                    NeoCard(
+                        modifier = Modifier.size(46.dp),
+                        shape = CircleShape,
+                        palette = palette,
+                        elevation = 8.dp,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.arrow_back),
+                            contentDescription = null,
+                            tint = palette.heading,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            // Squircle logo card
+            NeoCard(
+                modifier = Modifier.size(116.dp),
+                shape = RoundedCornerShape(34.dp),
+                palette = palette,
+                elevation = 16.dp,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.muzik_m),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(64.dp),
+                )
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            Text(
+                text = stringResource(R.string.login_welcome_title),
+                color = palette.heading,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            Text(
+                text = stringResource(R.string.login_welcome_subtitle),
+                color = palette.subText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 3.sp,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(40.dp))
+
+            // Info pill
+            NeoCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                palette = palette,
+                elevation = 8.dp,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.person),
+                        contentDescription = null,
+                        tint = palette.hintText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.login_youtube_info),
+                        color = palette.hintText,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+
+            GlossyAccentButton(
+                text = stringResource(R.string.login_google_cta),
+                palette = palette,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onGoogleSignIn,
+            )
+
+            Spacer(Modifier.height(30.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .background(palette.subText.copy(alpha = 0.35f)),
+                )
+                Text(
+                    text = stringResource(R.string.login_or_continue_with),
+                    color = palette.subText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .background(palette.subText.copy(alpha = 0.35f)),
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Functional alternative: advanced token login (same flow as Account settings)
+            NeoCard(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .clickable(onClick = onTokenSignIn),
+                shape = RoundedCornerShape(percent = 50),
+                palette = palette,
+                elevation = 10.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(R.drawable.token),
+                        contentDescription = null,
+                        tint = palette.hintText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.advanced_login),
+                        color = palette.heading,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(36.dp))
+
+            Text(
+                text = stringResource(R.string.login_footer_tagline),
+                color = palette.subText.copy(alpha = 0.85f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 2.5.sp,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,9 +498,32 @@ fun LoginScreen(navController: NavController) {
     val coroutineScope = rememberCoroutineScope()
     var isCompletingLogin by remember { mutableStateOf(false) }
 
-    var webView: WebView? = null
+    var webView by remember { mutableStateOf<WebView?>(null) }
     var visitorDataFromWeb by remember { mutableStateOf("") }
     var dataSyncIdFromWeb by remember { mutableStateOf("") }
+
+    var showWebView by remember { mutableStateOf(false) }
+    var loadProgress by remember { mutableStateOf(0) }
+    var showTokenEditor by remember { mutableStateOf(false) }
+
+    // Respect the app's in-app dark mode preference (not just the system one).
+    val isSystemDark = isSystemInDarkTheme()
+    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+    val useDarkTheme =
+        remember(darkTheme, isSystemDark) {
+            if (darkTheme == DarkMode.AUTO) isSystemDark else darkTheme == DarkMode.ON
+        }
+    val palette = remember(useDarkTheme) { if (useDarkTheme) LoginPalette.dark() else LoginPalette.light() }
+
+    val accountSettingsViewModel: AccountSettingsViewModel = hiltViewModel()
+
+    // Credentials template for the advanced token editor (mirrors Account settings).
+    val (innerTubeCookiePref, _) = rememberPreference(InnerTubeCookieKey, "")
+    val (visitorDataPref, _) = rememberPreference(VisitorDataKey, "")
+    val (dataSyncIdPref, _) = rememberPreference(DataSyncIdKey, "")
+    val (accountNamePref, _) = rememberPreference(AccountNameKey, "")
+    val (accountEmailPref, _) = rememberPreference(AccountEmailKey, "")
+    val (accountChannelHandlePref, _) = rememberPreference(AccountChannelHandleKey, "")
 
     fun completeLogin(onClose: () -> Unit) {
         if (isCompletingLogin) return
@@ -133,85 +598,193 @@ fun LoginScreen(navController: NavController) {
         }
     }
 
-    AndroidView(
-        modifier =
-            Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .fillMaxSize(),
-        factory = { webViewContext ->
-            WebView(webViewContext).apply {
-                webViewClient =
-                    object : WebViewClient() {
-                        override fun onPageFinished(
-                            view: WebView,
-                            url: String?,
-                        ) {
-                            loadUrl("javascript:Android.onRetrieveVisitorData(window.yt.config_.VISITOR_DATA)")
-                            loadUrl("javascript:Android.onRetrieveDataSyncId(window.yt.config_.DATASYNC_ID)")
+    if (!showWebView) {
+        LoginWelcomeContent(
+            palette = palette,
+            onBack = { completeLogin(navController::navigateUp) },
+            onBackLong = { completeLogin(navController::backToMain) },
+            onGoogleSignIn = { showWebView = true },
+            onTokenSignIn = { showTokenEditor = true },
+        )
 
-                            // Auto-detect login completion: when the WebView lands on
-                            // music.youtube.com with a valid cookie, complete the login.
-                            if (url?.contains("music.youtube.com") == true &&
-                                !isCompletingLogin &&
-                                CookieManager.getInstance().getCookie("https://music.youtube.com").orEmpty()
-                                    .isNotBlank()
-                            ) {
-                                Timber.d("Login: Detected authenticated session on music.youtube.com, completing login...")
-                                completeLogin(navController::navigateUp)
-                            }
-                        }
-                    }
-                settings.apply {
-                    javaScriptEnabled = true
-                    setSupportZoom(true)
-                    builtInZoomControls = true
-                    displayZoomControls = false
-                }
-                addJavascriptInterface(
-                    object {
-                        @JavascriptInterface
-                        fun onRetrieveVisitorData(newVisitorData: String?) {
-                            if (newVisitorData != null) {
-                                visitorDataFromWeb = newVisitorData
-                            }
-                        }
-
-                        @JavascriptInterface
-                        fun onRetrieveDataSyncId(newDataSyncId: String?) {
-                            if (newDataSyncId != null) {
-                                dataSyncIdFromWeb = newDataSyncId.substringBefore("||")
-                            }
-                        }
-                    },
-                    "Android",
-                )
-                webView = this
-                loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
-            }
-        },
-    )
-
-    TopAppBar(
-        title = { Text(stringResource(R.string.login)) },
-        navigationIcon = {
-            IconButton(
-                onClick = { completeLogin(navController::navigateUp) },
-                onLongClick = { completeLogin(navController::backToMain) },
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        },
-    )
-
-    BackHandler {
-        val currentWebView = webView
-        if (currentWebView?.canGoBack() == true) {
-            currentWebView.goBack()
-        } else {
+        BackHandler {
             completeLogin(navController::navigateUp)
         }
+    } else {
+        Column(
+            modifier =
+                Modifier
+                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                    .fillMaxSize(),
+        ) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.login)) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = { completeLogin(navController::navigateUp) },
+                        onLongClick = { completeLogin(navController::backToMain) },
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.arrow_back),
+                            contentDescription = null,
+                        )
+                    }
+                },
+                windowInsets = WindowInsets(0.dp),
+            )
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { webViewContext ->
+                        WebView(webViewContext).apply {
+                            // Match the page backdrop to the theme so a slow network never
+                            // shows a jarring blank white flash in dark mode.
+                            setBackgroundColor(palette.bgTop.toArgb())
+                            webViewClient =
+                                object : WebViewClient() {
+                                    override fun onPageFinished(
+                                        view: WebView,
+                                        url: String?,
+                                    ) {
+                                        loadUrl("javascript:Android.onRetrieveVisitorData(window.yt.config_.VISITOR_DATA)")
+                                        loadUrl("javascript:Android.onRetrieveDataSyncId(window.yt.config_.DATASYNC_ID)")
+
+                                        // Auto-detect login completion: when the WebView lands on
+                                        // music.youtube.com with a valid cookie, complete the login.
+                                        if (url?.contains("music.youtube.com") == true &&
+                                            !isCompletingLogin &&
+                                            CookieManager.getInstance().getCookie("https://music.youtube.com").orEmpty()
+                                                .isNotBlank()
+                                        ) {
+                                            Timber.d("Login: Detected authenticated session on music.youtube.com, completing login...")
+                                            completeLogin(navController::navigateUp)
+                                        }
+                                    }
+                                }
+                            webChromeClient =
+                                object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                    }
+                                }
+                            settings.apply {
+                                javaScriptEnabled = true
+                                setSupportZoom(true)
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                            }
+                            addJavascriptInterface(
+                                object {
+                                    @JavascriptInterface
+                                    fun onRetrieveVisitorData(newVisitorData: String?) {
+                                        if (newVisitorData != null) {
+                                            visitorDataFromWeb = newVisitorData
+                                        }
+                                    }
+
+                                    @JavascriptInterface
+                                    fun onRetrieveDataSyncId(newDataSyncId: String?) {
+                                        if (newDataSyncId != null) {
+                                            dataSyncIdFromWeb = newDataSyncId.substringBefore("||")
+                                        }
+                                    }
+                                },
+                                "Android",
+                            )
+                            webView = this
+                            loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
+                        }
+                    },
+                )
+
+                // Visible progress while Google's page loads — no dead blank screen.
+                if (loadProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress / 100f },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter),
+                    )
+                }
+            }
+        }
+
+        BackHandler {
+            val currentWebView = webView
+            if (currentWebView?.canGoBack() == true) {
+                currentWebView.goBack()
+            } else {
+                completeLogin(navController::navigateUp)
+            }
+        }
+    }
+
+    if (showTokenEditor) {
+        val text = """
+            ***INNERTUBE COOKIE*** =$innerTubeCookiePref
+            ***VISITOR DATA*** =$visitorDataPref
+            ***DATASYNC ID*** =$dataSyncIdPref
+            ***ACCOUNT NAME*** =$accountNamePref
+            ***ACCOUNT EMAIL*** =$accountEmailPref
+            ***ACCOUNT CHANNEL HANDLE*** =$accountChannelHandlePref
+        """.trimIndent()
+
+        TextFieldDialog(
+            initialTextFieldValue = TextFieldValue(text),
+            onDone = { data ->
+                var cookie = ""
+                var visitorDataValue = ""
+                var dataSyncIdValue = ""
+                var accountNameValue = ""
+                var accountEmailValue = ""
+                var accountChannelHandleValue = ""
+
+                data.split("\n").forEach {
+                    when {
+                        it.startsWith("***INNERTUBE COOKIE*** =") -> cookie = it.substringAfter("=")
+                        it.startsWith("***VISITOR DATA*** =") -> visitorDataValue = it.substringAfter("=")
+                        it.startsWith("***DATASYNC ID*** =") -> dataSyncIdValue = it.substringAfter("=")
+                        it.startsWith("***ACCOUNT NAME*** =") -> accountNameValue = it.substringAfter("=")
+                        it.startsWith("***ACCOUNT EMAIL*** =") -> accountEmailValue = it.substringAfter("=")
+                        it.startsWith("***ACCOUNT CHANNEL HANDLE*** =") -> accountChannelHandleValue = it.substringAfter("=")
+                    }
+                }
+                // Write all credentials atomically to DataStore and wait for completion
+                // before restarting, preventing the race condition where the process
+                // would be killed before async DataStore coroutines finished writing.
+                accountSettingsViewModel.saveTokenAndRestart(
+                    context = context,
+                    cookie = cookie,
+                    visitorData = visitorDataValue,
+                    dataSyncId = dataSyncIdValue,
+                    accountName = accountNameValue,
+                    accountEmail = accountEmailValue,
+                    accountChannelHandle = accountChannelHandleValue,
+                )
+            },
+            onDismiss = { showTokenEditor = false },
+            singleLine = false,
+            maxLines = 20,
+            isInputValid = { fullText ->
+                // Extract the cookie value from the formatted template line,
+                // then validate it separately — avoids the bug where parseCookieString
+                // received the entire multi-line template and failed to find "SAPISID"
+                // as a key because the "***INNERTUBE COOKIE*** =" prefix shadowed it.
+                val cookieLine = fullText.lines()
+                    .find { it.startsWith("***INNERTUBE COOKIE*** =") }
+                val cookieValue = cookieLine?.substringAfter("***INNERTUBE COOKIE*** =")?.trim() ?: ""
+                cookieValue.isNotEmpty() && "SAPISID" in parseCookieString(cookieValue)
+            },
+            extraContent = {
+                Spacer(Modifier.height(8.dp))
+                InfoLabel(text = stringResource(R.string.token_adv_login_description))
+            },
+        )
     }
 }

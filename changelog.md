@@ -1,3 +1,16 @@
+---v8.2.6
+
+## What's New
+
+- A fully redesigned sign-in screen: a soft neomorphic welcome experience with a squircle Muzik logo card, glowing blue accents, a big "Welcome" headline and a glossy "Sign in with Google" button, styled after a premium mobile-first login design
+- The sign-in screen ships in both light and dark themes that follow the app's dark-mode setting, not just the system theme
+
+## Improvements
+
+- Sign-in no longer opens a bare Google page: the Google login WebView sits under its own title bar with a live progress bar, and its backdrop matches your theme so slow networks never flash a blank white screen
+- "Use an access token" now lives directly on the sign-in screen with the same validation as Account settings, so advanced token login is one tap away
+- Fixed the login title bar overlapping the top of the Google login page on some screens
+
 ---v8.1.5
 
 ## What's New
