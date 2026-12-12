@@ -738,3 +738,41 @@ fun CachePlaylistMenu(
             ),
     )
 }
+
+/**
+ * Menu for the Smart Playlist screen: edit rules or delete the playlist.
+ */
+@Composable
+fun SmartPlaylistMenu(
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Material3MenuGroup(
+        items =
+            listOf(
+                Material3MenuItemData(
+                    title = { Text(stringResource(R.string.edit_smart_playlist)) },
+                    description = { Text(stringResource(R.string.edit_smart_playlist_desc)) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.edit),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = onEdit,
+                ),
+                Material3MenuItemData(
+                    title = { Text(stringResource(R.string.delete)) },
+                    description = { Text(stringResource(R.string.delete_smart_playlist_desc)) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.delete),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = onDelete,
+                ),
+            ),
+    )
+}

@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +56,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.muzikgroup.innertube.utils.parseCookieString
+import com.muzikgroup.music.LocalDatabase
 import com.muzikgroup.music.LocalPlayerAwareWindowInsets
 import com.muzikgroup.music.R
 import com.muzikgroup.music.constants.CONTENT_TYPE_HEADER
@@ -70,6 +73,7 @@ import com.muzikgroup.music.constants.PlaylistViewTypeKey
 import com.muzikgroup.music.constants.YtmSyncKey
 import com.muzikgroup.music.db.entities.Playlist
 import com.muzikgroup.music.db.entities.PlaylistEntity
+import com.muzikgroup.music.db.entities.SmartPlaylistEntity
 import com.muzikgroup.music.ui.component.CreatePlaylistDialog
 import com.muzikgroup.music.ui.component.LibrarySearchEmptyPlaceholder
 import com.muzikgroup.music.ui.component.LibrarySearchHeader
@@ -78,6 +82,7 @@ import com.muzikgroup.music.ui.component.LibraryPlaylistListItem
 import com.muzikgroup.music.ui.component.LocalMenuState
 import com.muzikgroup.music.ui.component.PlaylistGridItem
 import com.muzikgroup.music.ui.component.PlaylistListItem
+import com.muzikgroup.music.ui.component.SmartPlaylistDialog
 import com.muzikgroup.music.ui.component.SortHeader
 import com.muzikgroup.music.extensions.matchesNormalizedQuery
 import com.muzikgroup.music.extensions.normalizeForSearch
@@ -85,7 +90,9 @@ import com.muzikgroup.music.utils.rememberEnumPreference
 import com.muzikgroup.music.utils.rememberPreference
 import com.muzikgroup.music.viewmodels.LibraryPlaylistsViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 import java.util.UUID
 
 private data class VisiblePlaylistItem(
@@ -122,6 +129,7 @@ fun LibraryPlaylistsScreen(
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
 
     val playlists by viewModel.allPlaylists.collectAsStateWithLifecycle()
+    val smartSummaries by viewModel.smartPlaylistSummaries.collectAsStateWithLifecycle()
 
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -202,8 +210,12 @@ fun LibraryPlaylistsScreen(
     val showUploadedPlaylists =
         showUploaded && matchesNormalizedQuery(normalizedQuery, uploadedPlaylist.playlist.name)
 
+    val smartIds = remember(smartSummaries) { smartSummaries.map { it.playlist.playlist.id }.toSet() }
+
     val visibleResults = remember(
         filteredPlaylists,
+        smartSummaries,
+        normalizedQuery,
         showLikedPlaylist,
         showDownloadedPlaylist,
         showCachedPlaylists,
@@ -263,7 +275,21 @@ fun LibraryPlaylistsScreen(
                 )
             }
 
+            smartSummaries
+                .filter { matchesNormalizedQuery(normalizedQuery, it.playlist.playlist.name) }
+                .forEach { summary ->
+                    add(
+                        VisiblePlaylistItem(
+                            key = "smart_${summary.playlist.playlist.id}",
+                            playlist = summary.playlist,
+                            autoPlaylist = false,
+                            route = "smart_playlist/${summary.playlist.playlist.id}",
+                        ),
+                    )
+                }
+
             filteredPlaylists
+                .filterNot { it.playlist.id in smartIds }
                 .distinctBy { it.id }
                 .forEach { playlist ->
                     add(
@@ -310,6 +336,10 @@ fun LibraryPlaylistsScreen(
     }
 
     var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+    var showCreateSmartDialog by rememberSaveable { mutableStateOf(false) }
+    var showFabMenu by rememberSaveable { mutableStateOf(false) }
+
+    val database = LocalDatabase.current
 
     if (showCreatePlaylistDialog) {
         CreatePlaylistDialog(
@@ -320,6 +350,29 @@ fun LibraryPlaylistsScreen(
                 showCreatePlaylistDialog = false
                 navController.navigate("local_playlist/$playlistId")
             }
+        )
+    }
+
+    if (showCreateSmartDialog) {
+        SmartPlaylistDialog(
+            onDismiss = { showCreateSmartDialog = false },
+            onSave = { name, config ->
+                showCreateSmartDialog = false
+                coroutineScope.launch(Dispatchers.IO) {
+                    val playlistEntity = PlaylistEntity(
+                        name = name,
+                        bookmarkedAt = LocalDateTime.now(),
+                        isEditable = true,
+                    )
+                    database.query {
+                        insert(playlistEntity)
+                        insert(SmartPlaylistEntity.of(playlistEntity.id, config))
+                    }
+                    withContext(Dispatchers.Main) {
+                        navController.navigate("smart_playlist/${playlistEntity.id}")
+                    }
+                }
+            },
         )
     }
 
@@ -451,6 +504,19 @@ fun LibraryPlaylistsScreen(
                                         }
                                         .animateItem(),
                             )
+                        } else if (item.route?.startsWith("smart_playlist/") == true) {
+                            PlaylistListItem(
+                                playlist = item.playlist,
+                                autoPlaylist = false,
+                                badges = {},
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            item.route?.let(navController::navigate)
+                                        }
+                                        .animateItem(),
+                            )
                         } else {
                             LibraryPlaylistListItem(
                                 menuState = menuState,
@@ -522,6 +588,22 @@ fun LibraryPlaylistsScreen(
                                         )
                                         .animateItem(),
                             )
+                        } else if (item.route?.startsWith("smart_playlist/") == true) {
+                            PlaylistGridItem(
+                                playlist = item.playlist,
+                                fillMaxWidth = true,
+                                autoPlaylist = false,
+                                badges = {},
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .combinedClickable(
+                                            onClick = {
+                                                item.route?.let(navController::navigate)
+                                            },
+                                        )
+                                        .animateItem(),
+                            )
                         } else {
                             LibraryPlaylistGridItem(
                                 menuState = menuState,
@@ -537,7 +619,7 @@ fun LibraryPlaylistsScreen(
 
         // Always visible + button (no scroll hiding)
         FloatingActionButton(
-            onClick = { showCreatePlaylistDialog = true },
+            onClick = { showFabMenu = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(
@@ -549,6 +631,33 @@ fun LibraryPlaylistsScreen(
             Icon(
                 painter = painterResource(R.drawable.add),
                 contentDescription = stringResource(R.string.create_playlist),
+            )
+        }
+
+        DropdownMenu(
+            expanded = showFabMenu,
+            onDismissRequest = { showFabMenu = false },
+            modifier = Modifier.align(Alignment.BottomEnd),
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.create_playlist)) },
+                leadingIcon = {
+                    Icon(painter = painterResource(R.drawable.add), contentDescription = null)
+                },
+                onClick = {
+                    showFabMenu = false
+                    showCreatePlaylistDialog = true
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.new_smart_playlist)) },
+                leadingIcon = {
+                    Icon(painter = painterResource(R.drawable.wrapped_playlistv1), contentDescription = null)
+                },
+                onClick = {
+                    showFabMenu = false
+                    showCreateSmartDialog = true
+                },
             )
         }
     }

@@ -43,6 +43,9 @@ import com.muzikgroup.music.constants.SongSortType
 import com.muzikgroup.music.constants.SongSortTypeKey
 import com.muzikgroup.music.constants.TopSize
 import com.muzikgroup.music.db.MusicDatabase
+import com.muzikgroup.music.db.entities.SmartPlaylistSummary
+import com.muzikgroup.music.db.entities.SmartPlaylistEvaluator
+import com.muzikgroup.music.db.entities.SongStatsSnapshot
 import com.muzikgroup.music.extensions.filterExplicit
 import com.muzikgroup.music.extensions.filterExplicitAlbums
 import com.muzikgroup.music.extensions.filterVideoSongs
@@ -67,8 +70,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalDateTime
@@ -296,6 +301,42 @@ constructor(
             .flatMapLatest { (sortType, descending, hideYoutubeShorts) ->
                 database.playlists(sortType, descending).map { it.filterYoutubeShorts(hideYoutubeShorts) }
             }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    /**
+     * Smart playlists with their live result set evaluated from the current
+     * library and listening stats. Re-emits whenever the library, listen
+     * history, or skip records change.
+     */
+    val smartPlaylistSummaries =
+        combine(
+            allPlaylists,
+            database.smartPlaylistConfigs(),
+            database.songsByRowIdAsc(),
+            database.songEventAggregates(),
+            database.skipRecords(),
+        ) { playlists, configs, songs, eventAggregates, skipRecords ->
+            val stats = SongStatsSnapshot(
+                playCounts = eventAggregates.associate { it.songId to it.playCount },
+                lastPlayed = eventAggregates.associate { it.songId to it.lastPlayed },
+                skipCounts = skipRecords.associate { it.songId to it.skipCount },
+            )
+            val librarySongs = songs.filterNot { it.song.isEpisode }
+            val rowsById = playlists.associateBy { it.playlist.id }
+            configs.mapNotNull { configEntity ->
+                val row = rowsById[configEntity.playlistId] ?: return@mapNotNull null
+                val config = configEntity.config()
+                val matched = SmartPlaylistEvaluator.evaluate(config, stats, librarySongs)
+                SmartPlaylistSummary(
+                    playlist = row.copy(
+                        songCount = matched.size,
+                        songThumbnails = matched.take(4).map { it.song.thumbnailUrl },
+                    ),
+                    config = config,
+                    songs = matched,
+                )
+            }
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun sync() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncSavedPlaylists() }

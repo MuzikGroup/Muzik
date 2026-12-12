@@ -46,7 +46,10 @@ import com.muzikgroup.music.db.entities.RecognitionHistory
 import com.muzikgroup.music.db.entities.RelatedSongMap
 import com.muzikgroup.music.db.entities.SearchHistory
 import com.muzikgroup.music.db.entities.SetVideoIdEntity
+import com.muzikgroup.music.db.entities.SkipRecord
+import com.muzikgroup.music.db.entities.SmartPlaylistEntity
 import com.muzikgroup.music.db.entities.Song
+import com.muzikgroup.music.db.entities.SongEventAggregate
 import com.muzikgroup.music.db.entities.SongAlbumMap
 import com.muzikgroup.music.db.entities.SongArtistMap
 import com.muzikgroup.music.db.entities.SongEntity
@@ -1517,7 +1520,51 @@ interface DatabaseDao {
     @Query("DELETE FROM event")
     fun clearListenHistory()
 
+    // Aggregated listen stats per song, used by smart playlists.
+    @Query(
+        """
+        SELECT songId AS songId, COUNT(*) AS playCount, MAX(timestamp) AS lastPlayed
+        FROM event GROUP BY songId
+        """,
+    )
+    fun songEventAggregates(): Flow<List<SongEventAggregate>>
+
+    // Skip records (manual next/prev before the song qualified as a full listen).
+    @Query("SELECT * FROM skip_record")
+    fun skipRecords(): Flow<List<SkipRecord>>
+
+    @Query("SELECT * FROM skip_record WHERE songId = :songId LIMIT 1")
+    suspend fun skipRecord(songId: String): SkipRecord?
+
+    @Insert
+    fun insert(skipRecord: SkipRecord)
+
     @Transaction
+    fun registerSkip(songId: String, now: LocalDateTime = LocalDateTime.now()) {
+        val existing = skipRecord(songId)
+        if (existing != null) {
+            insert(existing.copy(skipCount = existing.skipCount + 1, lastSkipAt = now))
+        } else {
+            insert(SkipRecord(songId = songId, skipCount = 1, lastSkipAt = now))
+        }
+    }
+
+    // Smart playlists: rule configs stored beside regular playlist rows.
+    @Query("SELECT * FROM smart_playlist")
+    fun smartPlaylistConfigs(): Flow<List<SmartPlaylistEntity>>
+
+    @Query("SELECT * FROM smart_playlist WHERE playlistId = :playlistId")
+    fun smartPlaylistConfig(playlistId: String): Flow<SmartPlaylistEntity?>
+
+    @Query("SELECT * FROM smart_playlist WHERE playlistId = :playlistId LIMIT 1")
+    suspend fun smartPlaylistConfigSync(playlistId: String): SmartPlaylistEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insert(smartPlaylist: SmartPlaylistEntity)
+
+    @Query("DELETE FROM smart_playlist WHERE playlistId = :playlistId")
+    fun deleteSmartPlaylistConfig(playlistId: String)
+
     @Query("SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")
     fun searchHistory(query: String = ""): Flow<List<SearchHistory>>
 
@@ -1932,7 +1979,17 @@ interface DatabaseDao {
     fun delete(albumArtistMap: AlbumArtistMap)
 
     @Delete
-    fun delete(playlist: PlaylistEntity)
+    fun deletePlaylistEntity(playlist: PlaylistEntity)
+
+    /**
+     * Deletes a playlist row plus any smart-playlist rule config attached to it.
+     * The config row is a no-op delete for regular playlists.
+     */
+    @Transaction
+    fun delete(playlist: PlaylistEntity) {
+        deletePlaylistEntity(playlist)
+        deleteSmartPlaylistConfig(playlist.id)
+    }
 
     @Delete
     fun delete(playlistSongMap: PlaylistSongMap)

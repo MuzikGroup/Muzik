@@ -37,6 +37,8 @@ import com.muzikgroup.music.db.entities.RecognitionHistory
 import com.muzikgroup.music.db.entities.RelatedSongMap
 import com.muzikgroup.music.db.entities.SearchHistory
 import com.muzikgroup.music.db.entities.SetVideoIdEntity
+import com.muzikgroup.music.db.entities.SkipRecord
+import com.muzikgroup.music.db.entities.SmartPlaylistEntity
 import com.muzikgroup.music.db.entities.SongAlbumMap
 import com.muzikgroup.music.db.entities.SongArtistMap
 import com.muzikgroup.music.db.entities.SongEntity
@@ -112,13 +114,15 @@ class MusicDatabase(
         RecognitionHistory::class,
         SpeedDialItem::class,
         PodcastEntity::class,
+        SmartPlaylistEntity::class,
+        SkipRecord::class,
     ],
     views = [
         SortedSongArtistMap::class,
         SortedSongAlbumMap::class,
         PlaylistSongMapPreview::class,
     ],
-    version = 38,
+    version = 39,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
@@ -157,6 +161,7 @@ class MusicDatabase(
         AutoMigration(from = 35, to = 36, spec = Migration35To36::class),
         AutoMigration(from = 36, to = 37),
         AutoMigration(from = 37, to = 38),
+        AutoMigration(from = 38, to = 39),
     ],
 )
 @TypeConverters(Converters::class)

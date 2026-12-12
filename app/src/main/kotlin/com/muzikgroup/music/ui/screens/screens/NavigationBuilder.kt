@@ -36,6 +36,7 @@ import com.muzikgroup.music.ui.screens.playlist.AutoPlaylistScreen
 import com.muzikgroup.music.ui.screens.playlist.CachePlaylistScreen
 import com.muzikgroup.music.ui.screens.playlist.LocalPlaylistScreen
 import com.muzikgroup.music.ui.screens.playlist.OnlinePlaylistScreen
+import com.muzikgroup.music.ui.screens.playlist.SmartPlaylistScreen
 import com.muzikgroup.music.ui.screens.playlist.TopPlaylistScreen
 import com.muzikgroup.music.ui.screens.podcast.OnlinePodcastScreen
 import com.muzikgroup.music.ui.screens.recognition.RecognitionHistoryScreen
@@ -327,6 +328,18 @@ fun NavGraphBuilder.navigationBuilder(
             ),
     ) {
         TopPlaylistScreen(navController)
+    }
+
+    composable(
+        route = "smart_playlist/{playlistId}",
+        arguments =
+            listOf(
+                navArgument("playlistId") {
+                    type = NavType.StringType
+                },
+            ),
+    ) {
+        SmartPlaylistScreen(navController)
     }
 
     composable(

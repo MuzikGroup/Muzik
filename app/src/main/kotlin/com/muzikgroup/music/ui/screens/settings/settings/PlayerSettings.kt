@@ -45,6 +45,7 @@ import com.muzikgroup.music.constants.AutoDownloadOnLikeKey
 import com.muzikgroup.music.constants.CrossfadeDurationKey
 import com.muzikgroup.music.constants.CrossfadeEnabledKey
 import com.muzikgroup.music.constants.CrossfadeGaplessKey
+import com.muzikgroup.music.constants.GaplessPlaybackKey
 import com.muzikgroup.music.constants.AutoLoadMoreKey
 import com.muzikgroup.music.constants.AutoRadioQueueKey
 import com.muzikgroup.music.constants.AutoSkipNextOnErrorKey
@@ -110,6 +111,10 @@ fun PlayerSettings(
     val (crossfadeGapless, onCrossfadeGaplessChange) = rememberPreference(
         CrossfadeGaplessKey,
         defaultValue = true
+    )
+    val (gaplessPlayback, onGaplessPlaybackChange) = rememberPreference(
+        GaplessPlaybackKey,
+        defaultValue = false
     )
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
         PersistentQueueKey,
@@ -302,6 +307,27 @@ fun PlayerSettings(
                 ))
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.linear_scale),
+                    title = { Text(stringResource(R.string.gapless_playback)) },
+                    description = { Text(stringResource(R.string.gapless_playback_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = gaplessPlayback,
+                            onCheckedChange = onGaplessPlaybackChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (gaplessPlayback) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onGaplessPlaybackChange(!gaplessPlayback) }
+                ))
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.linear_scale),
                     title = { Text(stringResource(R.string.crossfade)) },
                     description = { Text(stringResource(R.string.crossfade_desc)) },
                     trailingContent = {
@@ -451,19 +477,19 @@ fun PlayerSettings(
                     title = { Text(stringResource(R.string.audio_offload)) },
                     description = {
                         Text(
-                            if (crossfadeEnabled) stringResource(R.string.audio_offload_disabled_by_crossfade)
+                            if (crossfadeEnabled || gaplessPlayback) stringResource(R.string.audio_offload_disabled_by_crossfade)
                             else stringResource(R.string.audio_offload_description)
                         )
                     },
                     trailingContent = {
                         Switch(
-                            checked = if (crossfadeEnabled) false else audioOffload,
+                            checked = if (crossfadeEnabled || gaplessPlayback) false else audioOffload,
                             onCheckedChange = onAudioOffloadChange,
-                            enabled = !crossfadeEnabled,
+                            enabled = !crossfadeEnabled && !gaplessPlayback,
                             thumbContent = {
                                 Icon(
                                     painter = painterResource(
-                                        id = if (!crossfadeEnabled && audioOffload) R.drawable.check else R.drawable.close
+                                        id = if (!crossfadeEnabled && !gaplessPlayback && audioOffload) R.drawable.check else R.drawable.close
                                     ),
                                     contentDescription = null,
                                     modifier = Modifier.size(SwitchDefaults.IconSize)

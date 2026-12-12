@@ -115,6 +115,7 @@ import com.muzikgroup.music.constants.AutoplayKey
 import com.muzikgroup.music.constants.CrossfadeDurationKey
 import com.muzikgroup.music.constants.CrossfadeEnabledKey
 import com.muzikgroup.music.constants.CrossfadeGaplessKey
+import com.muzikgroup.music.constants.GaplessPlaybackKey
 import com.muzikgroup.music.constants.DisableLoadMoreWhenRepeatAllKey
 import com.muzikgroup.music.constants.DiscordActivityNameKey
 import com.muzikgroup.music.constants.DiscordActivityTypeKey
@@ -262,6 +263,9 @@ import java.util.Collections
 private const val INSTANT_SILENCE_SKIP_STEP_MS = 15_000L
 private const val INSTANT_SILENCE_SKIP_SETTLE_MS = 350L
 
+/** Minimum playback time for a manual next/prev to count as a skip (smart playlists). */
+private const val SKIP_MIN_PLAY_MS = 3_000L
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 @AndroidEntryPoint
@@ -306,6 +310,16 @@ class MusicService :
     private var crossfadeDuration = 5000f
     private var crossfadeGapless = true
     private var crossfadeMessage: PlayerMessage? = null
+
+    // True-gapless mode: play track boundaries bit-exactly through the native
+    // ExoPlayer playlist advance. Overrides crossfade and audio offload (both
+    // re-open/re-encode the audio track at transitions, which can introduce gaps).
+    @Volatile
+    private var gaplessPlaybackEnabled = false
+
+    // Media item left via a user seek; its playback stats decide a skip record.
+    @Volatile
+    private var pendingSkipCheckMediaId: String? = null
 
     private val secondaryPlayerListener =
         object : Player.Listener {
@@ -940,9 +954,11 @@ class MusicService :
         combine(
             dataStore.data.map { it[AudioOffload] ?: false },
             dataStore.data.map { it[CrossfadeEnabledKey] ?: false },
-        ) { offloadPref, crossfadeEnabled ->
-            // Force disable offload if crossfade is enabled to prevent volume ramp issues
-            if (crossfadeEnabled) false else offloadPref
+            dataStore.data.map { it[GaplessPlaybackKey] ?: false },
+        ) { offloadPref, crossfadeEnabled, gaplessEnabled ->
+            // Force disable offload when crossfade is active to prevent volume ramp issues,
+            // and when true-gapless is on because offload can introduce gaps between tracks.
+            if (crossfadeEnabled || gaplessEnabled) false else offloadPref
         }.distinctUntilChanged()
             .collectLatest(scope) { useOffload ->
                 player.setOffloadEnabled(useOffload)
@@ -1161,6 +1177,23 @@ class MusicService :
                 crossfadeGapless = gapless
             }
 
+        // True-gapless mode: bypass crossfade at boundaries so ExoPlayer advances
+        // natively between queued items without re-opening the audio track.
+        scope.launch {
+            dataStore.data
+                .map { it[GaplessPlaybackKey] ?: false }
+                .distinctUntilChanged()
+                .collect { gapless ->
+                    gaplessPlaybackEnabled = gapless
+                    if (gapless) {
+                        crossfadeMessage?.cancel()
+                        crossfadeMessage = null
+                    } else {
+                        scheduleCrossfade()
+                    }
+                }
+        }
+
         // Observe and cache common preferences to avoid runBlocking reads in playback callbacks
         scope.launch {
             dataStore.data.map { it[PersistentQueueKey] ?: true }.distinctUntilChanged().collect { cachedPersistentQueue = it }
@@ -1365,14 +1398,18 @@ class MusicService :
         if (prefs != null) {
             val offload = prefs[AudioOffload] ?: false
             val crossfade = prefs[CrossfadeEnabledKey] ?: false
-            player.setOffloadEnabled(if (crossfade) false else offload)
+            val gapless = prefs[GaplessPlaybackKey] ?: false
+            gaplessPlaybackEnabled = gapless
+            player.setOffloadEnabled(if (crossfade || gapless) false else offload)
             player.skipSilenceEnabled = prefs[SkipSilenceKey] ?: false
         } else {
             player.apply {
                 runBlocking {
                     val offload = dataStore.get(AudioOffload, false)
                     val crossfade = dataStore.get(CrossfadeEnabledKey, false)
-                    setOffloadEnabled(if (crossfade) false else offload)
+                    val gapless = dataStore.get(GaplessPlaybackKey, false)
+                    gaplessPlaybackEnabled = gapless
+                    setOffloadEnabled(if (crossfade || gapless) false else offload)
                     skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
                 }
             }
@@ -2499,6 +2536,10 @@ class MusicService :
                 scope.launch(Dispatchers.IO + SilentHandler) { markCachedIfFullyDownloaded(previousId) }
             }
         }
+        // User-initiated next/prev: remember the outgoing item so its playback
+        // stats (arriving shortly) can be recorded as a skip for smart playlists.
+        pendingSkipCheckMediaId =
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) lastTransitionedMediaId else null
         lastTransitionedMediaId = mediaItem?.mediaId
 
         previousEpisodeId?.let { episodeId ->
@@ -3904,6 +3945,27 @@ class MusicService :
             }
         }
 
+        // Skip tracking for smart playlists: the item we just left was exited by a
+        // manual seek, played long enough to be deliberate (>= 3s) but not long
+        // enough to count as a full listen (< HistoryDuration). "Never skipped"
+        // rules are built on these records.
+        if (mediaItem.mediaId == pendingSkipCheckMediaId) {
+            pendingSkipCheckMediaId = null
+            val playedMs = playbackStats.totalPlayTimeMs
+            if (playedMs >= SKIP_MIN_PLAY_MS &&
+                playedMs < historyDurationMs &&
+                !dataStore.get(PauseListenHistoryKey, false)
+            ) {
+                database.query {
+                    runCatching {
+                        registerSkip(mediaItem.mediaId)
+                    }.onFailure { e ->
+                        Timber.tag(TAG).e(e, "Failed to record skip for ${mediaItem.mediaId}")
+                    }
+                }
+            }
+        }
+
         if (playbackStats.totalPlayTimeMs >= historyDurationMs) {
             scope.launch(Dispatchers.IO) {
                 val playbackUrl =
@@ -4610,7 +4672,11 @@ class MusicService :
     private fun scheduleCrossfade() {
         crossfadeMessage?.cancel()
         crossfadeMessage = null
-        
+
+        // True-gapless mode takes priority: boundaries must play bit-exactly,
+        // so never arm the crossfade message while it is enabled.
+        if (gaplessPlaybackEnabled) return
+
         val mediaCrossfadeDuration = crossfadeDuration.toLong()
 
         if (!crossfadeEnabled || crossfadeDuration <= 0f || player.duration == C.TIME_UNSET || player.duration <= mediaCrossfadeDuration) return
