@@ -471,6 +471,7 @@ fun OnlineSearchResult(
                             FILTER_PODCAST to stringResource(R.string.filter_podcasts),
                             FILTER_EPISODE to stringResource(R.string.filter_episodes),
                             FILTER_PROFILE to stringResource(R.string.filter_profiles),
+                            OnlineSearchViewModel.FILTER_LYRICS to stringResource(R.string.filter_lyrics),
                         )
 
                 ChipsRow(

@@ -57,6 +57,7 @@
     <string name="filter_playlists">Playlists</string>
     <string name="filter_community_playlists">Community playlists</string>
     <string name="filter_featured_playlists">Featured playlists</string>
+    <string name="filter_lyrics">Lyrics</string>
     <string name="filter_bookmarked">Bookmarked</string>
     <string name="no_results_found">No results found</string>
 
@@ -101,6 +102,25 @@
     <string name="downloading">Downloading</string>
     <string name="remove_download">Remove download</string>
     <string name="import_playlist">Import playlist</string>
+
+    <!-- Spotify import -->
+    <string name="spotify_import_detected">Spotify playlist detected</string>
+    <string name="spotify_import_action">Import to Muzik</string>
+    <string name="spotify_import_tracks">%1$d tracks</string>
+    <string name="spotify_import_progress_title">Importing from Spotify</string>
+    <string name="spotify_import_progress">Matched %1$d / %2$d</string>
+    <string name="spotify_import_done_title">Import complete</string>
+    <string name="spotify_import_done">Matched %1$d of %2$d tracks and added them to \"%3$s\".</string>
+    <string name="spotify_import_failed">Could not load this Spotify playlist. Make sure it is public, then try again.</string>
+
+    <!-- Equalizer quick presets -->
+    <string name="eq_quick_presets">Quick presets</string>
+    <string name="eq_preset_bass_boost">Bass Boost</string>
+    <string name="eq_preset_vocal">Vocal Clarity</string>
+    <string name="eq_preset_rock">Rock</string>
+    <string name="eq_preset_electronic">Electronic</string>
+    <string name="eq_preset_acoustic">Acoustic</string>
+    <string name="eq_preset_loudness">Podcast &amp; Voice</string>
     <string name="add_to_playlist">Add to playlist</string>
     <string name="view_artist">View artist</string>
     <string name="view_album">View album</string>

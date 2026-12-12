@@ -24,6 +24,7 @@ import com.muzikgroup.music.db.MusicDatabase
 import com.muzikgroup.music.db.entities.SearchHistory
 import com.muzikgroup.music.utils.dataStore
 import com.muzikgroup.music.utils.get
+import com.muzikgroup.music.utils.utils.SpotifyPlaylistImporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,6 +72,24 @@ class OnlineSearchSuggestionViewModel
                                             suggestions = emptyList(),
                                             items = parsedItem?.let { listOf(it) } ?: emptyList(),
                                             parsedUrlItem = parsedItem,
+                                            isUrlQuery = true,
+                                        )
+                                    }
+                            } else if (SpotifyPlaylistImporter.PLAYLIST_URL_REGEX.containsMatchIn(query.trim())) {
+                                // A Spotify playlist link: load it without any Spotify
+                                // account and surface an import card instead of results.
+                                val playlist = SpotifyPlaylistImporter
+                                    .fetchPlaylist(query.trim())
+                                    .getOrNull()
+                                database
+                                    .searchHistory(query)
+                                    .map { it.take(3) }
+                                    .map { history ->
+                                        SearchSuggestionViewState(
+                                            history = history,
+                                            suggestions = emptyList(),
+                                            items = emptyList(),
+                                            spotifyPlaylist = playlist,
                                             isUrlQuery = true,
                                         )
                                     }
@@ -167,5 +186,6 @@ data class SearchSuggestionViewState(
     val suggestions: List<String> = emptyList(),
     val items: List<YTItem> = emptyList(),
     val parsedUrlItem: YTItem? = null,
+    val spotifyPlaylist: SpotifyPlaylistImporter.SpotifyPlaylist? = null,
     val isUrlQuery: Boolean = false,
 )

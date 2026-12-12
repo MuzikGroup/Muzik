@@ -1,11 +1,14 @@
 package com.muzikgroup.music.ui.screens.equalizer
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.muzikgroup.music.eq.EqualizerService
 import com.muzikgroup.music.eq.data.EQProfileRepository
+import com.muzikgroup.music.eq.data.EQPreset
 import com.muzikgroup.music.eq.data.ParametricEQParser
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +23,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class EQViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val eqProfileRepository: EQProfileRepository,
     private val equalizerService: EqualizerService
 ) : ViewModel() {
@@ -52,6 +56,24 @@ class EQViewModel @Inject constructor(
                     it.copy(activeProfileId = activeProfile?.id)
                 }
             }
+        }
+    }
+
+    /**
+     * Apply a built-in quick preset in one tap. The preset is stored as a
+     * deterministic custom profile (upsert by id), applied to the audio
+     * pipeline immediately and marked active.
+     */
+    fun applyPreset(preset: EQPreset) {
+        viewModelScope.launch {
+            val label = context.getString(preset.labelRes)
+            val profile = preset.toSavedProfile(displayName = label)
+            eqProfileRepository.saveProfile(profile)
+            equalizerService.applyProfile(profile)
+                .onSuccess { eqProfileRepository.setActiveProfile(profile.id) }
+                .onFailure { e ->
+                    _state.update { it.copy(error = e.message ?: "Unknown error") }
+                }
         }
     }
 

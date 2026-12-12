@@ -27,16 +27,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -44,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -65,22 +72,30 @@ import com.muzikgroup.music.LocalPlayerConnection
 import com.muzikgroup.music.R
 import com.muzikgroup.music.constants.AutoRadioQueueKey
 import com.muzikgroup.music.constants.SuggestionItemHeight
+import com.muzikgroup.music.db.entities.PlaylistEntity
 import com.muzikgroup.music.extensions.toMediaItem
 import com.muzikgroup.music.models.toMediaMetadata
 import com.muzikgroup.music.playback.queues.ListQueue
 import com.muzikgroup.music.playback.queues.YouTubeQueue
 import com.muzikgroup.music.ui.component.LocalMenuState
+import com.muzikgroup.music.ui.component.TextFieldDialog
 import com.muzikgroup.music.ui.component.YouTubeListItem
 import com.muzikgroup.music.ui.menu.YouTubeAlbumMenu
 import com.muzikgroup.music.ui.menu.YouTubeArtistMenu
 import com.muzikgroup.music.ui.menu.YouTubePlaylistMenu
 import com.muzikgroup.music.ui.menu.YouTubeSongMenu
 import com.muzikgroup.music.utils.rememberPreference
+import com.muzikgroup.music.utils.utils.SpotifyPlaylistImporter
 import com.muzikgroup.music.viewmodels.OnlineSearchSuggestionViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
@@ -375,6 +390,28 @@ fun OnlineSearchScreen(
             }
         }
 
+        viewState.spotifyPlaylist?.let { spotify ->
+            item(key = "spotify_import_header") {
+                Text(
+                    text = stringResource(R.string.spotify_import_detected),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
+            item(key = "spotify_import_card") {
+                SpotifyImportCard(
+                    playlist = spotify,
+                    pureBlack = pureBlack,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+
         items(viewState.history, key = { "history_${it.query}" }) { history ->
             SuggestionItem(
                 query = history.query,
@@ -637,6 +674,128 @@ fun OnlineSearchScreen(
                         .animateItem(),
             )
         }
+    }
+}
+
+@Composable
+fun SpotifyImportCard(
+    playlist: SpotifyPlaylistImporter.SpotifyPlaylist,
+    pureBlack: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val database = LocalDatabase.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var showNameDialog by rememberSaveable { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var progressText by remember { mutableStateOf<String?>(null) }
+    var resultText by remember { mutableStateOf<String?>(null) }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(SuggestionItemHeight)
+                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
+                .clickable(enabled = !importing) { showNameDialog = true }
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.download),
+            contentDescription = null,
+            modifier =
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .alpha(0.6f),
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = progressText
+                    ?: stringResource(R.string.spotify_import_tracks, playlist.tracks.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (!importing) {
+            IconButton(onClick = { showNameDialog = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.add),
+                    contentDescription = stringResource(R.string.spotify_import_action),
+                )
+            }
+        }
+    }
+
+    if (showNameDialog) {
+        TextFieldDialog(
+            icon = { Icon(painter = painterResource(R.drawable.add), contentDescription = null) },
+            title = { Text(text = stringResource(R.string.import_playlist)) },
+            initialTextFieldValue = TextFieldValue(playlist.title),
+            autoFocus = false,
+            onDismiss = { showNameDialog = false },
+            onDone = { name ->
+                showNameDialog = false
+                importing = true
+                coroutineScope.launch(Dispatchers.IO) {
+                    try {
+                        val finalName = name.ifBlank { playlist.title }
+                        val newPlaylist = PlaylistEntity(name = finalName)
+                        database.query { insert(newPlaylist) }
+                        val dbPlaylist = database.playlist(newPlaylist.id).firstOrNull()
+                        if (dbPlaylist == null) {
+                            resultText = context.getString(R.string.spotify_import_failed)
+                            return@launch
+                        }
+
+                        val matches = SpotifyPlaylistImporter.matchTracks(playlist) { done, total ->
+                            progressText =
+                                context.getString(R.string.spotify_import_progress, done, total)
+                        }
+                        val matchedSongs = matches.mapNotNull { it.song }
+
+                        database.withTransaction {
+                            matchedSongs.forEach { insert(it.toMediaMetadata()) }
+                        }
+                        database.addSongsToPlaylist(dbPlaylist, matchedSongs.map { it.id to null })
+
+                        resultText = context.getString(
+                            R.string.spotify_import_done,
+                            matchedSongs.size,
+                            playlist.tracks.size,
+                            finalName,
+                        )
+                    } catch (e: Exception) {
+                        resultText = context.getString(R.string.spotify_import_failed)
+                    } finally {
+                        progressText = null
+                        importing = false
+                    }
+                }
+            },
+        )
+    }
+
+    resultText?.let { message ->
+        AlertDialog(
+            onDismissRequest = { resultText = null },
+            title = { Text(text = stringResource(R.string.spotify_import_done_title)) },
+            text = { Text(text = message) },
+            confirmButton = {
+                TextButton(onClick = { resultText = null }) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
 }
 

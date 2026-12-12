@@ -17,7 +17,9 @@ import com.muzikgroup.innertube.YouTube
 import com.muzikgroup.innertube.models.filterExplicit
 import com.muzikgroup.innertube.models.filterVideoSongs
 import com.muzikgroup.innertube.models.filterYoutubeShorts
+import com.muzikgroup.innertube.models.SongItem
 import com.muzikgroup.innertube.pages.SearchSummaryPage
+import com.muzikgroup.lrclib.LrcLib
 import com.muzikgroup.music.constants.HideExplicitKey
 import com.muzikgroup.music.constants.HideVideoSongsKey
 import com.muzikgroup.music.constants.HideYoutubeShortsKey
@@ -28,6 +30,9 @@ import com.muzikgroup.music.utils.get
 import com.muzikgroup.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,6 +48,16 @@ constructor(
     val filter = MutableStateFlow<YouTube.SearchFilter?>(null)
     var summaryPage by mutableStateOf<SearchSummaryPage?>(null)
     val viewStateMap = mutableStateMapOf<String, ItemsPage?>()
+
+    companion object {
+        /**
+         * Custom "Lyrics" search filter rendered as a chip on the search screen.
+         * It is NOT an innertube filter: the collector below intercepts it and
+         * resolves the query through lrclib's lyric search instead.
+         */
+        val FILTER_LYRICS = YouTube.SearchFilter("muzik_filter_lyrics")
+        private const val MAX_LYRICS_RESULTS = 12
+    }
 
     private suspend fun loadSummaryPage() {
         if (summaryPage == null) {
@@ -87,6 +102,34 @@ constructor(
                                 .orEmpty()
                             viewStateMap[filter.value] = ItemsPage(episodes, null)
                         }
+                    }
+                } else if (filter == FILTER_LYRICS) {
+                    // "Lyrics" filter: find the song behind a line you half-remember.
+                    // lrclib matches the raw query against its lyric corpus, then each
+                    // hit is mapped back to a YouTube Music song so the regular song
+                    // list UI (menus, radio, queue) keeps working unchanged.
+                    if (viewStateMap[filter.value] == null) {
+                        val lyricHits = LrcLib.searchTracksByLyrics(query)
+                            .filter { it.syncedLyrics != null || it.plainLyrics != null }
+                            .take(MAX_LYRICS_RESULTS)
+                        val matchedSongs = coroutineScope {
+                            lyricHits.map { hit ->
+                                async {
+                                    YouTube
+                                        .search(
+                                            "${hit.trackName} ${hit.artistName}",
+                                            YouTube.SearchFilter.FILTER_SONG,
+                                        )
+                                        .getOrNull()
+                                        ?.items
+                                        ?.filterIsInstance<SongItem>()
+                                        ?.firstOrNull()
+                                }
+                            }.awaitAll()
+                        }.filterNotNull()
+                            .distinctBy { it.id }
+                            .filterExplicit(context.dataStore.get(HideExplicitKey, false))
+                        viewStateMap[filter.value] = ItemsPage(matchedSongs, null)
                     }
                 } else {
                     if (viewStateMap[filter.value] == null) {

@@ -266,6 +266,14 @@ object LrcLib {
         queryLyrics(artist = artist, title = title, album = null)
     }
 
+    /**
+     * Public lyric-fragment search: returns the lrclib tracks whose lyrics
+     * contain [query], enabling "find the song behind this line" flows.
+     * Results are unordered by relevance, so callers should rank/filter.
+     */
+    suspend fun searchTracksByLyrics(query: String): List<Track> =
+        queryLyricsWithParams(query = query.trim())
+
     @JvmInline
     value class Lyrics(
         val text: String,

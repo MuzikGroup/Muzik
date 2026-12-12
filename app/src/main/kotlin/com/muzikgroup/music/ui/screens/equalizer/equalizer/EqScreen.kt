@@ -5,6 +5,9 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -48,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muzikgroup.music.LocalNavController
 import com.muzikgroup.music.LocalPlayerAwareWindowInsets
 import com.muzikgroup.music.R
+import com.muzikgroup.music.eq.data.EQPreset
 import com.muzikgroup.music.eq.data.SavedEQProfile
 import timber.log.Timber
 
@@ -117,6 +122,7 @@ fun EqScreen(
         activeProfileId = state.activeProfileId,
         activeProfile = activeProfile,
         onProfileSelected = { viewModel.selectProfile(it) },
+        onApplyPreset = { viewModel.applyPreset(it) },
         onNavigateBack = { navController.navigateUp() },
         showAddMenu = showAddMenu,
         onAddClicked = { showAddMenu = true },
@@ -176,6 +182,7 @@ private fun EqScreenContent(
     activeProfileId: String?,
     activeProfile: SavedEQProfile?,
     onProfileSelected: (String?) -> Unit,
+    onApplyPreset: (EQPreset) -> Unit,
     onNavigateBack: () -> Unit,
     showAddMenu: Boolean,
     onAddClicked: () -> Unit,
@@ -250,6 +257,24 @@ private fun EqScreenContent(
                 )
             }
 
+            // One-tap built-in presets
+            item {
+                Text(
+                    text = stringResource(R.string.eq_quick_presets),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
+            item {
+                EQQuickPresetsRow(
+                    activeProfileId = activeProfileId,
+                    onApply = onApplyPreset
+                )
+            }
+
             // "No Equalization" option (always first)
             item {
                 NoEqualizationItem(
@@ -309,6 +334,28 @@ private fun EqScreenContent(
 }
 
 // --- HELPER COMPOSABLES ---
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EQQuickPresetsRow(
+    activeProfileId: String?,
+    onApply: (EQPreset) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+    ) {
+        EQPreset.entries.forEach { preset ->
+            FilterChip(
+                selected = activeProfileId == preset.id,
+                onClick = { onApply(preset) },
+                label = { Text(stringResource(preset.labelRes)) }
+            )
+        }
+    }
+}
 
 @Composable
 private fun NoEqualizationItem(
