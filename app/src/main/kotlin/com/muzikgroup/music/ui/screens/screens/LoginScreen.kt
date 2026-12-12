@@ -42,8 +42,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +99,7 @@ import com.muzikgroup.music.constants.DataSyncIdKey
 import com.muzikgroup.music.constants.DarkModeKey
 import com.muzikgroup.music.constants.InnerTubeCookieKey
 import com.muzikgroup.music.constants.LoginRememberCredentialsKey
+import com.muzikgroup.music.constants.PureBlackKey
 import com.muzikgroup.music.constants.VisitorDataKey
 import com.muzikgroup.music.ui.component.IconButton
 import com.muzikgroup.music.ui.component.InfoLabel
@@ -114,9 +118,10 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
- * Neomorphic palette for the sign-in experience. Two variants (light / dark)
- * that mirror the app's DarkMode preference, so the screen never fights the
- * rest of the UI.
+ * Neomorphic palette for the sign-in experience. Every color is derived from
+ * the app's live Material color scheme, so the screen always matches the rest
+ * of the app: the user's accent-color preference, dark mode and pure-black
+ * settings all flow through automatically instead of being hardcoded.
  */
 private data class LoginPalette(
     val bgTop: Color,
@@ -133,49 +138,68 @@ private data class LoginPalette(
     val hintText: Color,
     val accentTop: Color,
     val accentBottom: Color,
+    val onAccent: Color,
     val accentGlow: Color,
     val error: Color,
 ) {
     companion object {
-        fun light() =
-            LoginPalette(
-                bgTop = Color(0xFFF5F8FF),
-                bgBottom = Color(0xFFE1EAFB),
-                glowA = Color(0x8CA8C2FF),
-                glowB = Color(0x597FA6FF),
-                glowC = Color(0xCCE4EDFF),
-                cardTop = Color(0xFFFBFDFF),
-                cardBottom = Color(0xFFE7EEFA),
-                cardBorder = Color(0xFFFFFFFF),
-                cardShadow = Color(0x8CA7B8DC),
-                heading = Color(0xFF1B2559),
-                subText = Color(0xFF8090B5),
-                hintText = Color(0xFF5F6F98),
-                accentTop = Color(0xFF4B7BF5),
-                accentBottom = Color(0xFF1E4FD8),
-                accentGlow = Color(0x663D6EF0),
-                error = Color(0xFFD64545),
-            )
+        /**
+         * Builds the palette from the app's [ColorScheme]. [dark] and
+         * [pureBlack] mirror the app's theme preferences, so pure-black users
+         * get a truly black backdrop here too.
+         */
+        fun from(
+            colorScheme: ColorScheme,
+            dark: Boolean,
+            pureBlack: Boolean,
+        ): LoginPalette {
+            val primary = colorScheme.primary
+            val accentTop = primary
+            val accentBottom = lerp(primary, Color.Black, if (dark) 0.30f else 0.22f)
+            val onAccent = colorScheme.onPrimary
 
-        fun dark() =
-            LoginPalette(
-                bgTop = Color(0xFF0D1120),
-                bgBottom = Color(0xFF131A2E),
-                glowA = Color(0x592E4273),
-                glowB = Color(0x4D22325A),
-                glowC = Color(0x991B2540),
-                cardTop = Color(0xFF26304A),
-                cardBottom = Color(0xFF1B2338),
-                cardBorder = Color(0xFF3D4A70),
-                cardShadow = Color(0xB3040711),
-                heading = Color(0xFFE9EEFF),
-                subText = Color(0xFF8C9AC0),
-                hintText = Color(0xFFA6B3D4),
-                accentTop = Color(0xFF5B86FF),
-                accentBottom = Color(0xFF2757DE),
-                accentGlow = Color(0x663D6EF0),
-                error = Color(0xFFFF7B7B),
-            )
+            return if (dark) {
+                LoginPalette(
+                    bgTop = if (pureBlack) Color.Black else colorScheme.surfaceContainerLowest,
+                    bgBottom = if (pureBlack) Color.Black else colorScheme.surfaceContainerLow,
+                    glowA = primary.copy(alpha = 0.30f),
+                    glowB = colorScheme.secondary.copy(alpha = 0.26f),
+                    glowC = colorScheme.tertiary.copy(alpha = 0.30f),
+                    cardTop = colorScheme.surfaceContainerHigh,
+                    cardBottom = colorScheme.surfaceContainer,
+                    cardBorder = colorScheme.outlineVariant,
+                    cardShadow = Color.Black.copy(alpha = 0.70f),
+                    heading = colorScheme.onSurface,
+                    subText = colorScheme.onSurfaceVariant,
+                    hintText = colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
+                    accentTop = accentTop,
+                    accentBottom = accentBottom,
+                    onAccent = onAccent,
+                    accentGlow = primary.copy(alpha = 0.45f),
+                    error = colorScheme.error,
+                )
+            } else {
+                LoginPalette(
+                    bgTop = colorScheme.surfaceContainerLowest,
+                    bgBottom = lerp(colorScheme.surfaceContainerLowest, primary, 0.14f),
+                    glowA = primary.copy(alpha = 0.22f),
+                    glowB = colorScheme.secondary.copy(alpha = 0.20f),
+                    glowC = colorScheme.tertiary.copy(alpha = 0.16f),
+                    cardTop = lerp(Color.White, colorScheme.surfaceContainerLowest, 0.30f),
+                    cardBottom = lerp(colorScheme.surfaceContainerLowest, primary, 0.07f),
+                    cardBorder = Color.White,
+                    cardShadow = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    heading = colorScheme.onSurface,
+                    subText = colorScheme.onSurfaceVariant,
+                    hintText = colorScheme.outline,
+                    accentTop = accentTop,
+                    accentBottom = accentBottom,
+                    onAccent = onAccent,
+                    accentGlow = primary.copy(alpha = 0.32f),
+                    error = colorScheme.error,
+                )
+            }
+        }
     }
 }
 
@@ -277,7 +301,7 @@ private fun GlossyAccentButton(
         )
         Text(
             text = text,
-            color = Color.White,
+            color = palette.onAccent,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -288,13 +312,13 @@ private fun GlossyAccentButton(
                 .align(Alignment.CenterEnd)
                 .padding(end = 10.dp)
                 .size(38.dp)
-                .background(Color.White.copy(alpha = 0.22f), CircleShape),
+                .background(palette.onAccent.copy(alpha = 0.22f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(R.drawable.arrow_forward),
                 contentDescription = null,
-                tint = Color.White,
+                tint = palette.onAccent,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -554,19 +578,23 @@ private fun LoginWelcomeContent(
 
             Spacer(Modifier.height(28.dp))
 
-            // Squircle logo card
-            NeoCard(
-                modifier = Modifier.size(132.dp),
-                shape = RoundedCornerShape(38.dp),
-                palette = palette,
-                elevation = 16.dp,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.muzik_m),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(68.dp),
-                )
+            // App logo on a raised squircle, backed by a soft theme-colored
+            // halo so the brand mark sits right on top of the app palette.
+            Box(contentAlignment = Alignment.Center) {
+                GlowCircle(210.dp, palette.accentGlow)
+                NeoCard(
+                    modifier = Modifier.size(132.dp),
+                    shape = RoundedCornerShape(38.dp),
+                    palette = palette,
+                    elevation = 16.dp,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.muzik_m),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(72.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.height(28.dp))
@@ -718,7 +746,7 @@ private fun LoginWelcomeContent(
                             Icon(
                                 painterResource(R.drawable.check),
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = palette.onAccent,
                                 modifier = Modifier.size(15.dp),
                             )
                         }
@@ -881,7 +909,15 @@ fun LoginScreen(navController: NavController) {
         remember(darkTheme, isSystemDark) {
             if (darkTheme == DarkMode.AUTO) isSystemDark else darkTheme == DarkMode.ON
         }
-    val palette = remember(useDarkTheme) { if (useDarkTheme) LoginPalette.dark() else LoginPalette.light() }
+    // Palette follows the app theme: the user's accent color, dark mode and
+    // pure-black preferences all come from the same Material scheme the rest
+    // of the UI uses.
+    val colorScheme = MaterialTheme.colorScheme
+    val (pureBlackEnabled) = rememberPreference(PureBlackKey, defaultValue = false)
+    val palette =
+        remember(colorScheme, useDarkTheme, pureBlackEnabled) {
+            LoginPalette.from(colorScheme, useDarkTheme, pureBlackEnabled)
+        }
 
     val accountSettingsViewModel: AccountSettingsViewModel = hiltViewModel()
 
