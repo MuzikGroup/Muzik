@@ -119,6 +119,17 @@ Every button points straight at the newest release asset — the download starts
 
 **Minimum requirement:** Android 8.0 (API 26) — covering virtually every Android device in use today.
 
+### Android refuses to install? One-minute fix checklist
+
+Every official APK — regular, Google Cast and IzzyOnDroid variants — is signed with the same Muzik release key, so any official build installs straight over any other official build. If Android still refuses, work down this list; it covers every known cause:
+
+1. **"There was a problem parsing the package"** → the download was cut short. Delete the file, download again from a button above, and (optional) verify it against [SHA256SUMS](https://github.com/MuzikGroup/Muzik/releases/latest/download/SHA256SUMS) with a hash app or `sha256sum`.
+2. **"App not installed" right after tapping Install** → a different Muzik copy is already on the device. This happens with pre-August-2026 installs, locally-built copies, or renamed InnerTune-family forks that share the same package id but a different signature. Uninstall the old one first — your library, likes and playlists live in your YouTube account and come back after sign-in.
+3. **"For your security, this phone is not allowed to install unknown apps from this source"** → tap **Settings**, allow installs for the browser or file manager you downloaded with, then retry.
+4. **Play Protect blocks it** → tap **More details → Install anyway** (Play Protect routinely flags open-source music clients heuristically; the release APK is verifiable via the checksums).
+5. **Downgrade refused** → you tried an older APK over a newer one. Grab the newest release instead — the buttons always point at the latest.
+6. **Still stuck?** Make sure the device runs Android 8.0+ and has ~100 MB free, then try the [Muzik-izzy.apk](https://github.com/MuzikGroup/Muzik/releases/latest/download/Muzik-izzy.apk) variant.
+
 <h2>Desktop — built right here in this repo</h2>
 
 Muzik now runs on your computer too. Same violet, same catalog, one suite — Android and desktop live together in this single repository and ship every release together:
