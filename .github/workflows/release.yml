@@ -122,29 +122,49 @@ jobs:
 
       # Signature-drift guard: every published APK must be signed by the one pinned
       # release key, or users hit install failures ("App not installed" / Play-Protect
-      # style errors) when updating over an existing install. Hard-fails when the
-      # RELEASE_KEY_FINGERPRINT secret is set (SHA-256, no colons); otherwise prints
-      # the certificate for manual review so the step is never a silent no-op.
+      # style errors) when updating over an existing install.
+      #
+      # Hardening notes (both defects previously made this step a no-op):
+      #  1. File selection MUST use $ANDROID_SIGNED_FILE (exported by the signing
+      #     action above). A bare `find | head -1` matches BOTH the signed APK and
+      #     the leftover aligned-but-unsigned *-temp.apk, in arbitrary readdir
+      #     order — that once verified the unsigned file ("Missing
+      #     META-INF/MANIFEST.MF") while the real APK was fine.
+      #  2. `apksigner | tee` needs pipefail, otherwise apksigner's non-zero exit
+      #     is masked by tee's exit 0 and verification failures pass silently.
       - name: Verify APK signature
         env:
           EXPECTED_FINGERPRINT: ${{ secrets.RELEASE_KEY_FINGERPRINT }}
         run: |
+          set -o pipefail
           OUTPUT_DIR="app/build/outputs/apk/${{ matrix.variant }}/release"
-          APK=$(find "$OUTPUT_DIR" -maxdepth 1 -name "*.apk" ! -name "*-unsigned.apk" | head -1)
-          if [ -z "$APK" ]; then
-            echo "No APK found to verify in $OUTPUT_DIR"
+          if [ -n "$ANDROID_SIGNED_FILE" ] && [ -f "$ANDROID_SIGNED_FILE" ]; then
+            APK="$ANDROID_SIGNED_FILE"
+          else
+            # Fallback: this pattern only ever matches signed outputs.
+            APK=$(find "$OUTPUT_DIR" -maxdepth 1 -name "*-signed.apk" | sort | head -1)
+          fi
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "No signed APK found to verify in $OUTPUT_DIR"
             ls -la "$OUTPUT_DIR"
             exit 1
           fi
+          echo "Verifying: $APK"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
           if [ -z "$APKSIGNER" ]; then
             echo "apksigner not found under $ANDROID_HOME/build-tools"
             exit 1
           fi
-          "$APKSIGNER" verify --print-certs "$APK" | tee "$OUTPUT_DIR/signature.txt"
-          ACTUAL="$("$APKSIGNER" verify --print-certs "$APK" \
+          # A failed verification is ALWAYS fatal, pinned fingerprint or not.
+          "$APKSIGNER" verify --min-sdk-version 26 --print-certs "$APK" | tee "$OUTPUT_DIR/signature.txt"
+          ACTUAL="$("$APKSIGNER" verify --min-sdk-version 26 --print-certs "$APK" \
             | grep -i "SHA-256 digest" | grep -oE '[0-9a-fA-F]{64}' \
             | head -1 | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$ACTUAL" ]; then
+            echo "::error::Could not extract the signer certificate SHA-256 from $APK"
+            exit 1
+          fi
+          echo "Signer certificate SHA-256: $ACTUAL"
           if [ -n "$EXPECTED_FINGERPRINT" ]; then
             EXPECTED="$(echo "$EXPECTED_FINGERPRINT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
             if [ "$ACTUAL" != "$EXPECTED" ]; then
@@ -153,7 +173,7 @@ jobs:
             fi
             echo "Signature verified against the pinned release key fingerprint."
           else
-            echo "RELEASE_KEY_FINGERPRINT secret not set — add it to enforce a hard check."
+            echo "::warning::RELEASE_KEY_FINGERPRINT secret not set — add it (SHA-256 of the release cert, no colons) to enforce a hard check."
           fi
 
       - name: Move and rename signed APKs
