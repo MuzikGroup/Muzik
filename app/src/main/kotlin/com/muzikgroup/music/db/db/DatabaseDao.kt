@@ -1536,12 +1536,15 @@ interface DatabaseDao {
     @Query("SELECT * FROM skip_record WHERE songId = :songId LIMIT 1")
     suspend fun skipRecord(songId: String): SkipRecord?
 
+    @Query("SELECT * FROM skip_record WHERE songId = :songId LIMIT 1")
+    fun skipRecordSync(songId: String): SkipRecord?
+
     @Insert
     fun insert(skipRecord: SkipRecord)
 
     @Transaction
     fun registerSkip(songId: String, now: LocalDateTime = LocalDateTime.now()) {
-        val existing = skipRecord(songId)
+        val existing = skipRecordSync(songId)
         if (existing != null) {
             insert(existing.copy(skipCount = existing.skipCount + 1, lastSkipAt = now))
         } else {

@@ -53,6 +53,7 @@ import com.muzikgroup.music.db.entities.SmartPlaylistSort
  * Create/edit dialog for rule-based smart playlists. Shows one-tap templates,
  * editable rule rows, match mode, sort order and a result-size limit.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmartPlaylistDialog(
     onDismiss: () -> Unit,
