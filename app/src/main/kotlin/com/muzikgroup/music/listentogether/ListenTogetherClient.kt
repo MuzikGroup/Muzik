@@ -210,6 +210,15 @@ sealed class ListenTogetherEvent {
         val state: SyncStatePayload,
     ) : ListenTogetherEvent()
 
+    // Listen Together 2.0 events
+    data class VoteUpdate(
+        val payload: VoteUpdatePayload,
+    ) : ListenTogetherEvent()
+
+    data class RadioUpdate(
+        val payload: RadioUpdatePayload,
+    ) : ListenTogetherEvent()
+
     // Error events
     data class ServerError(
         val code: String,
@@ -283,6 +292,13 @@ class ListenTogetherClient
         // Suggestions: pending items visible to host
         private val _pendingSuggestions = MutableStateFlow<List<SuggestionReceivedPayload>>(emptyList())
         val pendingSuggestions: StateFlow<List<SuggestionReceivedPayload>> = _pendingSuggestions.asStateFlow()
+
+        // Listen Together 2.0: live vote tallies per track and my own cast votes
+        private val _voteTallies = MutableStateFlow<Map<String, VoteTally>>(emptyMap())
+        val voteTallies: StateFlow<Map<String, VoteTally>> = _voteTallies.asStateFlow()
+
+        private val _myVotes = MutableStateFlow<Map<String, Int>>(emptyMap())
+        val myVotes: StateFlow<Map<String, Int>> = _myVotes.asStateFlow()
 
         // Blocked usernames (internal list for privacy)
         private val _blockedUsernames = MutableStateFlow<Set<String>>(emptySet())
@@ -1189,6 +1205,7 @@ class ListenTogetherClient
 
                         _roomState.value = payload.state
                         lastPlaybackRevision.set(payload.state.revision)
+                        reseedVoteTallies()
 
                         // Save session to persistent storage
                         savePersistedSession()
@@ -1363,6 +1380,17 @@ class ListenTogetherClient
                             }
                         }
 
+                        // Listen Together 2.0: queue-changing actions carry
+                        // tallies stamped by the server - reseed the local map.
+                        when (payload.action) {
+                            PlaybackActions.CHANGE_TRACK,
+                            PlaybackActions.QUEUE_ADD,
+                            PlaybackActions.QUEUE_REMOVE,
+                            PlaybackActions.QUEUE_CLEAR,
+                            PlaybackActions.SYNC_QUEUE,
+                            -> reseedVoteTallies()
+                        }
+
                         _roomState.value =
                             _roomState.value?.copy(
                                 revision = maxOf(_roomState.value!!.revision, payload.revision),
@@ -1401,6 +1429,7 @@ class ListenTogetherClient
                                 queue = payload.queue ?: _roomState.value!!.queue,
                                 revision = maxOf(_roomState.value!!.revision, payload.revision),
                             )
+                        reseedVoteTallies()
                         log(LogLevel.INFO, "Sync state received", "Playing: ${payload.isPlaying}, Position: ${payload.position}")
                         emitEvent(ListenTogetherEvent.SyncStateReceived(payload))
                     }
@@ -1459,6 +1488,28 @@ class ListenTogetherClient
                         }
 
                         // For guests, optionally notify via events
+                    }
+
+                    MessageTypes.VOTE_UPDATE -> {
+                        val payload = codec.decodePayload(msgType, payloadBytes) as? VoteUpdatePayload ?: return
+                        _voteTallies.value =
+                            _voteTallies.value + (
+                                payload.trackId to VoteTally(
+                                    upvotes = payload.upvotes,
+                                    downvotes = payload.downvotes,
+                                )
+                            )
+                        if (payload.skipRequested) {
+                            log(LogLevel.INFO, "Downvote majority reached", "Track: ${payload.trackId}")
+                        }
+                        emitEvent(ListenTogetherEvent.VoteUpdate(payload))
+                    }
+
+                    MessageTypes.RADIO_UPDATE -> {
+                        val payload = codec.decodePayload(msgType, payloadBytes) as? RadioUpdatePayload ?: return
+                        _roomState.value = _roomState.value?.copy(radioEnabled = payload.enabled)
+                        log(LogLevel.INFO, "Room radio update", "Enabled: ${payload.enabled}")
+                        emitEvent(ListenTogetherEvent.RadioUpdate(payload))
                     }
 
                     MessageTypes.ERROR -> {
@@ -1527,6 +1578,7 @@ class ListenTogetherClient
                         _role.value = if (payload.isHost) RoomRole.HOST else RoomRole.GUEST
                         _roomState.value = payload.state
                         lastPlaybackRevision.set(payload.state.revision)
+                        reseedVoteTallies()
 
                         // Update persisted session info
                         wasHost = payload.isHost
@@ -1686,6 +1738,7 @@ class ListenTogetherClient
             _pendingJoinRequests.value = emptyList()
             _bufferingUsers.value = emptyList()
             lastPlaybackRevision.set(0L)
+            clearVoteState()
 
             // Clear from persistent storage
             clearPersistedSession()
@@ -1870,6 +1923,68 @@ class ListenTogetherClient
             }
             log(LogLevel.INFO, "Requesting sync state from server")
             sendMessageNoPayload(MessageTypes.REQUEST_SYNC)
+        }
+
+        /**
+         * Cast, change, or retract a vote on a track (Listen Together 2.0).
+         * Direction: 1 = upvote, -1 = downvote, 0 = retract.
+         */
+        fun voteTrack(trackId: String, direction: Int) {
+            if (_roomState.value == null) {
+                log(LogLevel.ERROR, "Cannot vote", "Not in room")
+                return
+            }
+            if (direction !in -1..1) {
+                log(LogLevel.ERROR, "Cannot vote", "Invalid direction $direction")
+                return
+            }
+            log(LogLevel.INFO, "Voting on track", "$direction $trackId")
+            sendMessage(MessageTypes.VOTE_TRACK, VoteTrackPayload(trackId, direction))
+
+            // Optimistic local bookkeeping; the authoritative tally arrives
+            // via vote_update.
+            _myVotes.value =
+                if (direction == 0) {
+                    _myVotes.value - trackId
+                } else {
+                    _myVotes.value + (trackId to direction)
+                }
+        }
+
+        /**
+         * Toggle the room radio (host only; the server enforces the role).
+         */
+        fun setRadio(enabled: Boolean) {
+            if (_role.value != RoomRole.HOST) {
+                log(LogLevel.ERROR, "Cannot toggle radio", "Not host")
+                return
+            }
+            log(LogLevel.INFO, "Toggling room radio", enabled.toString())
+            sendMessage(MessageTypes.SET_RADIO, SetRadioPayload(enabled))
+        }
+
+        /** Rebuild the tally map from the current room queue snapshot. */
+        private fun reseedVoteTallies() {
+            val room = _roomState.value
+            if (room == null) {
+                _voteTallies.value = emptyMap()
+                _myVotes.value = emptyMap()
+                return
+            }
+            val tallied =
+                room.queue
+                    .filter { it.upvotes > 0 || it.downvotes > 0 }
+                    .associate { it.id to VoteTally(it.upvotes, it.downvotes) }
+            _voteTallies.value = tallied
+            // Drop votes I cast on tracks that are no longer queued.
+            val ids = room.queue.map { it.id }.toSet()
+            _myVotes.value = _myVotes.value.filterKeys { it in ids }
+        }
+
+        /** Clear vote bookkeeping when leaving a room. */
+        private fun clearVoteState() {
+            _voteTallies.value = emptyMap()
+            _myVotes.value = emptyMap()
         }
 
         /**

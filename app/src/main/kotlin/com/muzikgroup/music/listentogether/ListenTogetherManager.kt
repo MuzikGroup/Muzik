@@ -78,6 +78,13 @@ class ListenTogetherManager
             private const val HARD_SYNC_THRESHOLD_MS = 750L
             private const val DRIFT_CORRECTION_SPEED = 0.02f
             private const val DRIFT_CHECK_INTERVAL_MS = 250L
+
+            // Room radio (Listen Together 2.0)
+            private const val RADIO_POLL_MS = 5000L
+            private const val RADIO_MIN_UPCOMING = 2
+            private const val RADIO_ADD_COUNT = 3
+            private const val RADIO_FETCH_COOLDOWN_MS = 10_000L
+            private const val RADIO_HISTORY_CAP = 50
         }
 
         private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -90,6 +97,14 @@ class ListenTogetherManager
         private var eventCollectorJob: Job? = null
         private var queueObserverJob: Job? = null
         private var volumeObserverJob: Job? = null
+        private var radioObserverJob: Job? = null
+
+        // Room radio bookkeeping
+        private val recentRadioTrackIds = ArrayDeque<String>()
+        @Volatile
+        private var radioFetchInFlight = false
+        @Volatile
+        private var lastRadioFetchAt = 0L
         private var playerListenerRegistered = false
 
         private val syncHostVolumeEnabled = MutableStateFlow(true)
@@ -143,6 +158,10 @@ class ListenTogetherManager
         val pendingJoinRequests = client.pendingJoinRequests
         val bufferingUsers = client.bufferingUsers
         val logs = client.logs
+
+        // Listen Together 2.0: vote tallies and my own votes
+        val voteTallies = client.voteTallies
+        val myVotes = client.myVotes
         val events = client.events
         val blockedUsernames = client.blockedUsernames
         val pendingSuggestions = client.pendingSuggestions
@@ -390,6 +409,8 @@ class ListenTogetherManager
                     }
                 }
 
+            // Room radio: polls while the host has the radio enabled.
+            startRadioObserver()
             // Role change listener
             scope.launch {
                 role.collect { newRole ->
@@ -685,6 +706,38 @@ class ListenTogetherManager
                     }
                 }
 
+                is ListenTogetherEvent.VoteUpdate -> {
+                    Timber
+                        .tag(TAG)
+                        .d(
+                            "VoteUpdate: %s +%d/-%d skip=%b",
+                            event.payload.trackId,
+                            event.payload.upvotes,
+                            event.payload.downvotes,
+                            event.payload.skipRequested,
+                        )
+                    // Host: advance playback when the downvote majority asked
+                    // to skip the currently playing track. The host's own
+                    // media transition produces the canonical change_track
+                    // broadcast, so guests follow automatically.
+                    if (isHost && event.payload.skipRequested) {
+                        val connection = playerConnection
+                        val currentId = connection?.player?.currentMetadata?.id
+                        if (connection != null && (currentId == null || currentId == event.payload.trackId)) {
+                            Timber.tag(TAG).i("Skipping track by member vote")
+                            try {
+                                connection.seekToNext()
+                            } catch (e: Exception) {
+                                Timber.tag(TAG).e(e, "Vote skip failed")
+                            }
+                        }
+                    }
+                }
+
+                is ListenTogetherEvent.RadioUpdate -> {
+                    Timber.tag(TAG).d("RadioUpdate: enabled=${event.payload.enabled}")
+                }
+
                 is ListenTogetherEvent.ConnectionError -> {
                     Timber.tag(TAG).e("Connection error: ${event.error}")
                     cleanup()
@@ -698,6 +751,7 @@ class ListenTogetherManager
             if (lastRole == RoomRole.GUEST) {
                 restoreGuestMuteState()
             }
+            clearRadioState()
             if (playerListenerRegistered) {
                 playerConnection?.player?.removeListener(playerListener)
                 playerListenerRegistered = false
@@ -1966,6 +2020,117 @@ class ListenTogetherManager
             queueObserverJob = null
         }
 
+        // -----------------------------------------------------------------
+        // Room radio (Listen Together 2.0)
+        // -----------------------------------------------------------------
+
+        /**
+         * Watches the room state and, while this device is the host with the
+         * radio enabled, keeps the upcoming queue topped up with related
+         * tracks. Additions flow through the host's normal queue sync, so
+         * every member sees the same radio-filled queue.
+         */
+        private fun startRadioObserver() {
+            if (radioObserverJob?.isActive == true) return
+            radioObserverJob =
+                scope.launch {
+                    combine(client.roomState, role) { room, currentRole ->
+                        (room?.radioEnabled == true) && currentRole == RoomRole.HOST
+                    }.distinctUntilChanged().collectLatest { radioActive ->
+                        if (!radioActive) return@collectLatest
+                        Timber.tag(TAG).i("Room radio active - keeping the queue topped up")
+                        while (true) {
+                            try {
+                                tickRoomRadio()
+                            } catch (e: Exception) {
+                                Timber.tag(TAG).e(e, "Room radio tick failed")
+                            }
+                            delay(RADIO_POLL_MS)
+                        }
+                    }
+                }
+        }
+
+        private suspend fun tickRoomRadio() {
+            if (!isHost || !isInRoom) return
+            if (radioFetchInFlight) return
+            if (System.currentTimeMillis() - lastRadioFetchAt < RADIO_FETCH_COOLDOWN_MS) return
+
+            val connection = playerConnection ?: return
+            val windows = connection.queueWindows.value
+            val currentIndex = connection.currentWindowIndex.value
+            val upcoming = upcomingQueueItems(windows, currentIndex)
+            if (upcoming.size >= RADIO_MIN_UPCOMING) return
+
+            val current = connection.player.currentMetadata ?: return
+
+            radioFetchInFlight = true
+            lastRadioFetchAt = System.currentTimeMillis()
+            try {
+                val candidates =
+                    withContext(Dispatchers.IO) {
+                        fetchRadioCandidates(current)
+                    }
+                val knownIds =
+                    buildSet {
+                        add(current.id)
+                        recentRadioTrackIds.forEach(::add)
+                        upcoming.forEach { window -> window.mediaItem.metadata?.id?.let(::add) }
+                    }
+                val toAdd = candidates.filter { it.id !in knownIds }.take(RADIO_ADD_COUNT)
+                for (metadata in toAdd) {
+                    if (connection !== playerConnection) return
+                    connection.allowInternalSync = true
+                    try {
+                        connection.addToQueue(metadata.toMediaItem())
+                    } finally {
+                        connection.allowInternalSync = false
+                    }
+                    rememberRadioTrack(metadata.id)
+                    Timber
+                        .tag(TAG)
+                        .i(
+                            "Room radio added: %s - %s",
+                            metadata.title,
+                            metadata.artists.firstOrNull()?.name.orEmpty(),
+                        )
+                }
+            } finally {
+                radioFetchInFlight = false
+            }
+        }
+
+        /**
+         * Fetch candidate tracks for the radio: prefer the YouTube Music
+         * radio (next) endpoint for the current track, fall back to related
+         * songs.
+         */
+        private suspend fun fetchRadioCandidates(current: MediaMetadata): List<MediaMetadata> {
+            val next = YouTube.next(WatchEndpoint(videoId = current.id)).getOrNull()
+            val fromNext = next?.items?.map { it.toMediaMetadata() }.orEmpty()
+            if (fromNext.isNotEmpty()) return fromNext
+
+            val relatedEndpoint = next?.relatedEndpoint
+            if (relatedEndpoint != null) {
+                val related = YouTube.related(relatedEndpoint).getOrNull()
+                return related?.songs?.map { it.toMediaMetadata() }.orEmpty()
+            }
+            return emptyList()
+        }
+
+        private fun rememberRadioTrack(id: String) {
+            while (recentRadioTrackIds.size >= RADIO_HISTORY_CAP) {
+                recentRadioTrackIds.removeFirst()
+            }
+            recentRadioTrackIds.addLast(id)
+        }
+
+        private fun clearRadioState() {
+            recentRadioTrackIds.clear()
+            radioFetchInFlight = false
+            lastRadioFetchAt = 0L
+        }
+
         private fun TrackInfo.toMediaMetadata(): MediaMetadata =
             MediaMetadata(
                 id = id,
@@ -2001,6 +2166,21 @@ class ListenTogetherManager
          * Suggest the given track to the host (guest only)
          */
         fun suggestTrack(track: TrackInfo) = client.suggestTrack(track)
+
+        // Voting + room radio API (Listen Together 2.0)
+
+        /**
+         * Cast, change, or retract a vote on a track.
+         * Direction: 1 = upvote, -1 = downvote, 0 = retract.
+         */
+        fun voteTrack(trackId: String, direction: Int) = client.voteTrack(trackId, direction)
+
+        /**
+         * Toggle the room radio (host only; the server enforces the role).
+         * When enabled, this device keeps the queue topped up with related
+         * tracks while it is the host.
+         */
+        fun setRadioEnabled(enabled: Boolean) = client.setRadio(enabled)
 
         /**
          * Approve a suggestion (host only)

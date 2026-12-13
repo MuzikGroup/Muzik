@@ -328,6 +328,13 @@
     <string name="listen_together_room_code">房间邀请码</string>
     <string name="listen_together_you_are_host">您是房主</string>
     <string name="listen_together_you_are_guest">您是访客</string>
+    <string name="room_radio">房间电台</string>
+    <string name="room_radio_on">电台已开启 - 队列会自动补充歌曲</string>
+    <string name="room_radio_host_hint">自动用相似歌曲补充播放队列</string>
+    <string name="room_radio_guest_hint">房主可以自动补充播放队列</string>
+    <string name="vote_up">顶</string>
+    <string name="vote_down">踩</string>
+    <string name="vote_skipped_by_majority">因投票跳过</string>
     <string name="listen_together_join_requests">加入请求</string>
     <string name="listen_together_view_logs">查看日志</string>
     <string name="listen_together_view_logs_desc">调试连接事件和消息</string>

@@ -29,6 +29,8 @@ object MessageTypes {
     const val SUGGEST_TRACK = "suggest_track"
     const val APPROVE_SUGGESTION = "approve_suggestion"
     const val REJECT_SUGGESTION = "reject_suggestion"
+    const val VOTE_TRACK = "vote_track"
+    const val SET_RADIO = "set_radio"
 
     // Server -> Client
     const val ROOM_CREATED = "room_created"
@@ -51,6 +53,8 @@ object MessageTypes {
     const val SUGGESTION_RECEIVED = "suggestion_received"
     const val SUGGESTION_APPROVED = "suggestion_approved"
     const val SUGGESTION_REJECTED = "suggestion_rejected"
+    const val VOTE_UPDATE = "vote_update"
+    const val RADIO_UPDATE = "radio_update"
 }
 
 /**
@@ -81,7 +85,9 @@ data class TrackInfo(
     val album: String? = null,
     val duration: Long, // milliseconds
     val thumbnail: String? = null,
-    @SerialName("suggested_by") val suggestedBy: String? = null
+    @SerialName("suggested_by") val suggestedBy: String? = null,
+    val upvotes: Int = 0,
+    val downvotes: Int = 0,
 )
 
 /**
@@ -110,6 +116,7 @@ data class RoomState(
     val volume: Float = 1f,
     val queue: List<TrackInfo> = emptyList(),
     val revision: Long = 0L,
+    @SerialName("radio_enabled") val radioEnabled: Boolean = false,
 )
 
 // Request payloads
@@ -214,6 +221,44 @@ data class SuggestionApprovedPayload(
 data class SuggestionRejectedPayload(
     @SerialName("suggestion_id") val suggestionId: String,
     val reason: String? = null
+)
+
+// Listen Together 2.0 payloads
+
+/** Cast, change, or retract a vote on a track. Direction: 1 = up, -1 = down, 0 = retract. */
+@Serializable
+data class VoteTrackPayload(
+    @SerialName("track_id") val trackId: String,
+    val direction: Int,
+)
+
+/** Updated vote tallies for one track; skipRequested when the downvote majority is reached. */
+@Serializable
+data class VoteUpdatePayload(
+    @SerialName("track_id") val trackId: String,
+    val upvotes: Int,
+    val downvotes: Int,
+    @SerialName("skip_requested") val skipRequested: Boolean = false,
+)
+
+/** Host toggles the room radio. */
+@Serializable
+data class SetRadioPayload(
+    val enabled: Boolean,
+)
+
+/** Broadcast after the room radio changed. */
+@Serializable
+data class RadioUpdatePayload(
+    val enabled: Boolean,
+    @SerialName("by_user_id") val byUserId: String? = null,
+    @SerialName("by_username") val byUsername: String? = null,
+)
+
+/** Local snapshot of the votes cast on one track. */
+data class VoteTally(
+    val upvotes: Int = 0,
+    val downvotes: Int = 0,
 )
 
 // Response payloads

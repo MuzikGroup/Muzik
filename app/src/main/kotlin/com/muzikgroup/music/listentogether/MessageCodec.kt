@@ -170,6 +170,13 @@ class MessageCodec(
                 .setSuggestionId(payload.suggestionId)
                 .setReason(payload.reason ?: "")
                 .build()
+            is VoteTrackPayload -> Listentogether.VoteTrackPayload.newBuilder()
+                .setTrackId(payload.trackId)
+                .setDirection(payload.direction)
+                .build()
+            is SetRadioPayload -> Listentogether.SetRadioPayload.newBuilder()
+                .setEnabled(payload.enabled)
+                .build()
             is ReconnectPayload -> Listentogether.ReconnectPayload.newBuilder()
                 .setSessionToken(payload.sessionToken)
                 .build()
@@ -350,6 +357,23 @@ class MessageCodec(
                 val pb = Listentogether.SuggestionRejectedPayload.parseFrom(payloadBytes)
                 SuggestionRejectedPayload(pb.suggestionId, pb.reason.takeIf { it.isNotEmpty() })
             }
+            MessageTypes.VOTE_UPDATE -> {
+                val pb = Listentogether.VoteUpdatePayload.parseFrom(payloadBytes)
+                VoteUpdatePayload(
+                    trackId = pb.trackId,
+                    upvotes = pb.upvotes,
+                    downvotes = pb.downvotes,
+                    skipRequested = pb.skipRequested,
+                )
+            }
+            MessageTypes.RADIO_UPDATE -> {
+                val pb = Listentogether.RadioUpdatePayload.parseFrom(payloadBytes)
+                RadioUpdatePayload(
+                    enabled = pb.enabled,
+                    byUserId = pb.byUserId.takeIf { it.isNotEmpty() },
+                    byUsername = pb.byUsername.takeIf { it.isNotEmpty() },
+                )
+            }
             LinkMessageTypes.LINK_REGISTERED, LinkMessageTypes.LINK_PAIRED -> {
                 val pb = Listentogether.LinkSessionPayload.parseFrom(payloadBytes)
                 LinkSessionPayload(
@@ -472,6 +496,8 @@ class MessageCodec(
             .setDuration(track.duration)
             .setThumbnail(track.thumbnail ?: "")
             .setSuggestedBy(track.suggestedBy ?: "")
+            .setUpvotes(track.upvotes)
+            .setDownvotes(track.downvotes)
             .build()
     }
     
@@ -483,7 +509,9 @@ class MessageCodec(
             album = proto.album.takeIf { it.isNotEmpty() },
             duration = proto.duration,
             thumbnail = proto.thumbnail.takeIf { it.isNotEmpty() },
-            suggestedBy = proto.suggestedBy.takeIf { it.isNotEmpty() }
+            suggestedBy = proto.suggestedBy.takeIf { it.isNotEmpty() },
+            upvotes = proto.upvotes,
+            downvotes = proto.downvotes,
         )
     }
     
@@ -508,6 +536,7 @@ class MessageCodec(
             volume = proto.volume,
             queue = proto.queueList.map { protoToTrackInfo(it) },
             revision = proto.revision,
+            radioEnabled = proto.radioEnabled,
         )
     }
 }

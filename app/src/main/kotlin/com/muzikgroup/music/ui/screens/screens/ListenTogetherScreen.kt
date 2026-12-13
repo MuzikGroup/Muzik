@@ -58,6 +58,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -74,6 +75,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -284,6 +288,10 @@ fun ListenTogetherScreen(
                     RoomStatusCard(
                         roomCode = room.roomCode,
                         isHost = isHost,
+                        radioEnabled = room.radioEnabled,
+                        onToggleRadio = { enabled ->
+                            listenTogetherManager.setRadioEnabled(enabled)
+                        },
                         context = context,
                     )
                 }
@@ -656,6 +664,8 @@ private fun ConnectionStatusCard(
 private fun RoomStatusCard(
     roomCode: String,
     isHost: Boolean,
+    radioEnabled: Boolean,
+    onToggleRadio: (Boolean) -> Unit,
     context: Context,
 ) {
     Card(
@@ -749,6 +759,48 @@ private fun RoomStatusCard(
                     }
                 }
             }
+
+            // Room radio (Listen Together 2.0): the host keeps the queue
+            // topped up with related tracks while enabled.
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.graphic_eq),
+                    contentDescription = null,
+                    tint = if (radioEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.room_radio),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text =
+                            if (radioEnabled) {
+                                stringResource(R.string.room_radio_on)
+                            } else if (isHost) {
+                                stringResource(R.string.room_radio_host_hint)
+                            } else {
+                                stringResource(R.string.room_radio_guest_hint)
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = radioEnabled,
+                    onCheckedChange = onToggleRadio,
+                    enabled = isHost,
+                )
+            }
         }
     }
 }
@@ -799,6 +851,12 @@ private fun ConnectedUsersSection(
     }
 }
 
+/** Deterministic avatar hue for a user id, so every member sees the same color per person. */
+private fun avatarHue(userId: String): Float {
+    val hash = userId.fold(0) { acc, c -> acc * 31 + c.code }
+    return (((hash % 360) + 360) % 360).toFloat()
+}
+
 @Composable
 private fun UserAvatar(
     user: UserInfo,
@@ -806,6 +864,18 @@ private fun UserAvatar(
     isClickable: Boolean,
     onClick: () -> Unit,
 ) {
+    val avatarBrush =
+        if (user.isHost) {
+            SolidColor(MaterialTheme.colorScheme.primary)
+        } else {
+            val hue = avatarHue(user.userId)
+            Brush.linearGradient(
+                listOf(
+                    Color.hsl(hue, saturation = 0.55f, lightness = 0.62f),
+                    Color.hsl((hue + 40f) % 360f, saturation = 0.62f, lightness = 0.48f),
+                ),
+            )
+        }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
@@ -816,32 +886,25 @@ private fun UserAvatar(
         Box(
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = CircleShape,
-                color =
-                    when {
-                        user.isHost -> MaterialTheme.colorScheme.primary
-                        isCurrentUser -> MaterialTheme.colorScheme.secondary
-                        else -> MaterialTheme.colorScheme.surfaceVariant
-                    },
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(avatarBrush),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Text(
-                        text = user.username.take(1).uppercase(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color =
-                            when {
-                                user.isHost -> MaterialTheme.colorScheme.onPrimary
-                                isCurrentUser -> MaterialTheme.colorScheme.onSecondary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                    )
-                }
+                Text(
+                    text = user.username.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color =
+                        if (user.isHost) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            Color.White
+                        },
+                )
             }
 
             if (user.isHost || isCurrentUser) {

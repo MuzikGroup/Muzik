@@ -111,6 +111,7 @@ import com.muzikgroup.music.extensions.metadata
 import com.muzikgroup.music.extensions.move
 import com.muzikgroup.music.extensions.toggleRepeatMode
 import com.muzikgroup.music.listentogether.RoomRole
+import com.muzikgroup.music.listentogether.VoteTally
 import com.muzikgroup.music.models.MediaMetadata
 import com.muzikgroup.music.ui.component.ActionPromptDialog
 import com.muzikgroup.music.ui.component.BottomSheet
@@ -171,6 +172,10 @@ fun Queue(
     val listenTogetherManager = LocalListenTogetherManager.current
     val listenTogetherRoleState = listenTogetherManager?.role?.collectAsStateWithLifecycle(initialValue = com.muzikgroup.music.listentogether.RoomRole.NONE)
     val isListenTogetherGuest = listenTogetherRoleState?.value == RoomRole.GUEST
+    val listenTogetherRoomState = listenTogetherManager?.roomState?.collectAsStateWithLifecycle()
+    val isListenTogetherRoom = listenTogetherRoomState?.value != null
+    val listenTogetherVoteTallies = listenTogetherManager?.voteTallies?.collectAsStateWithLifecycle()
+    val listenTogetherMyVotes = listenTogetherManager?.myVotes?.collectAsStateWithLifecycle()
 
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
@@ -845,6 +850,17 @@ fun Queue(
                                                 onCheckedChange = onCheckedChange,
                                             )
                                         } else {
+                                            // Listen Together 2.0: vote chips on queue rows
+                                            if (isListenTogetherRoom && !inSelectMode) {
+                                                ListenTogetherVoteChips(
+                                                    trackId = window.mediaItem.metadata?.id.orEmpty(),
+                                                    tally = listenTogetherVoteTallies?.value?.get(window.mediaItem.mediaId) ?: VoteTally(),
+                                                    myVote = listenTogetherMyVotes?.value?.get(window.mediaItem.mediaId),
+                                                    onVote = { direction ->
+                                                        listenTogetherManager?.voteTrack(window.mediaItem.mediaId, direction)
+                                                    },
+                                                )
+                                            }
                                             if (!isListenTogetherGuest) {
                                                 IconButton(
                                                     onClick = {
@@ -1343,6 +1359,79 @@ private fun PlayerQueueButton(
                 modifier = Modifier.size(iconSize),
                 tint = finalTint,
             )
+        }
+    }
+}
+
+/**
+ * Vote chips shown on queue rows while in a Listen Together room
+ * (Listen Together 2.0). Tap to upvote/downvote, tap again to retract.
+ */
+@Composable
+private fun ListenTogetherVoteChips(
+    trackId: String,
+    tally: VoteTally,
+    myVote: Int?,
+    onVote: (Int) -> Unit,
+) {
+    if (trackId.isEmpty()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                painter = painterResource(R.drawable.arrow_upward),
+                contentDescription = stringResource(R.string.vote_up),
+                tint =
+                    if (myVote == 1) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                modifier =
+                    Modifier
+                        .size(16.dp)
+                        .clickable { onVote(if (myVote == 1) 0 else 1) },
+            )
+            if (tally.upvotes > 0) {
+                Text(
+                    text = tally.upvotes.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color =
+                        if (myVote == 1) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                painter = painterResource(R.drawable.arrow_downward),
+                contentDescription = stringResource(R.string.vote_down),
+                tint =
+                    if (myVote == -1) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                modifier =
+                    Modifier
+                        .size(16.dp)
+                        .clickable { onVote(if (myVote == -1) 0 else -1) },
+            )
+            if (tally.downvotes > 0) {
+                Text(
+                    text = tally.downvotes.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color =
+                        if (myVote == -1) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+            }
         }
     }
 }

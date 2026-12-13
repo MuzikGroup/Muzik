@@ -610,6 +610,13 @@
     <string name="listen_together_room_code">Room code</string>
     <string name="listen_together_you_are_host">You are the host</string>
     <string name="listen_together_you_are_guest">You are a guest</string>
+    <string name="room_radio">Room radio</string>
+    <string name="room_radio_on">Radio is on - the queue stays topped up</string>
+    <string name="room_radio_host_hint">Keep the queue topped up with related tracks</string>
+    <string name="room_radio_guest_hint">The host can keep the queue topped up automatically</string>
+    <string name="vote_up">Upvote</string>
+    <string name="vote_down">Downvote</string>
+    <string name="vote_skipped_by_majority">Skipped by member vote</string>
     <string name="mute">Mute</string>
     <string name="unmute">Unmute</string>
     <string name="listen_together_join_requests">Join requests</string>
