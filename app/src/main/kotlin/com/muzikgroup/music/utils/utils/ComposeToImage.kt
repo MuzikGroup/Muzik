@@ -45,6 +45,7 @@ import java.io.FileOutputStream
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 object ComposeToImage {
     suspend fun createLyricsImage(
@@ -969,5 +970,213 @@ object ComposeToImage {
                 "${context.packageName}.FileProvider",
                 imageFile,
             )
+        }
+
+    /**
+     * Renders a shareable "listening receipt" - the thermal-printer style
+     * stats card (Receiptify-like) showing the listener's top songs and
+     * totals for a period. Monospace type on paper-white, dashed
+     * separators, a seeded barcode footer and a thank-you line.
+     */
+    suspend fun createReceiptImage(
+        context: Context,
+        periodLabel: String,
+        dateLabel: String,
+        topSongs: List<Triple<String, String, Int>>,
+        uniqueSongCount: Int,
+        uniqueArtistCount: Int,
+        totalMinutes: Long,
+        topArtistName: String?,
+    ): Bitmap =
+        withContext(Dispatchers.Default) {
+            val imageWidth = 1080
+            val draftHeight = 3600
+            val draft = createBitmap(imageWidth, draftHeight)
+            val canvas = Canvas(draft)
+
+            val paperColor = 0xFFFBFAF7.toInt()
+            val inkColor = 0xFF161514.toInt()
+            val fadedColor = 0xFF8A8783.toInt()
+
+            val mono = Typeface.MONOSPACE
+            val monoBold = Typeface.create(mono, Typeface.BOLD)
+            canvas.drawColor(paperColor)
+
+            val pad = 84f
+            val contentWidth = imageWidth - pad * 2
+            var cursor = 96f
+
+            fun singleLine(
+                text: String,
+                paint: TextPaint,
+                width: Float,
+            ): StaticLayout =
+                StaticLayout.Builder
+                    .obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setMaxLines(1)
+                    .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                    .setIncludePad(false)
+                    .build()
+
+            fun centerLine(text: String, paint: TextPaint) {
+                canvas.withTranslation(pad, cursor) {
+                    singleLine(text, paint, contentWidth).draw(this)
+                }
+            }
+
+            fun ink(
+                size: Float,
+                face: Typeface = monoBold,
+                color: Int = inkColor,
+            ): TextPaint =
+                TextPaint().apply {
+                    this.color = color
+                    this.typeface = face
+                    textSize = size
+                    isAntiAlias = true
+                }
+
+            fun dashedSeparator() {
+                val paint =
+                    Paint().apply {
+                        color = inkColor
+                        strokeWidth = 4f
+                        isAntiAlias = true
+                        pathEffect =
+                            android.graphics.DashPathEffect(floatArrayOf(28f, 22f), 0f)
+                    }
+                canvas.drawLine(pad, cursor, imageWidth - pad, cursor, paint)
+            }
+
+            // --- Header ---
+            centerLine("MUZIK", ink(108f))
+            cursor += 120f
+            centerLine("* LISTENING RECEIPT *", ink(44f))
+            cursor += 52f
+            centerLine(
+                "$dateLabel  -  $periodLabel",
+                ink(34f, face = mono, color = fadedColor),
+            )
+            cursor += 44f
+            dashedSeparator()
+            cursor += 48f
+
+            // --- Line items ---
+            val itemPaint =
+                TextPaint().apply {
+                    color = inkColor
+                    typeface = monoBold
+                    textSize = 36f
+                    isAntiAlias = true
+                }
+            val artistPaint =
+                TextPaint().apply {
+                    color = fadedColor
+                    typeface = mono
+                    textSize = 30f
+                    isAntiAlias = true
+                }
+
+            val numberFormat = NumberFormat.getIntegerInstance()
+            topSongs.forEachIndexed { index, (title, artist, plays) ->
+                val rowWidth = contentWidth.toInt()
+                val countText = "${numberFormat.format(plays)}x"
+                val countWidth = itemPaint.measureText(countText)
+                val nameWidth = rowWidth - countWidth - 24f
+
+                fun leftLine(
+                    text: String,
+                    paint: TextPaint,
+                    width: Float,
+                ): StaticLayout =
+                    StaticLayout.Builder
+                        .obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setMaxLines(1)
+                        .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                        .setIncludePad(false)
+                        .build()
+
+                canvas.withTranslation(pad, cursor) {
+                    leftLine(String.format("%02d. %s", index + 1, title), itemPaint, nameWidth).draw(this)
+                    withTranslation(nameWidth, 0f) {
+                        StaticLayout.Builder
+                            .obtain(countText, 0, countText.length, itemPaint, countWidth.toInt())
+                            .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+                            .setMaxLines(1)
+                            .setIncludePad(false)
+                            .build()
+                            .draw(this)
+                    }
+                }
+                cursor += 44f
+                canvas.withTranslation(pad + 64f, cursor) {
+                    leftLine(artist, artistPaint, nameWidth - 64f).draw(this)
+                }
+                cursor += 40f + 22f
+            }
+
+            dashedSeparator()
+            cursor += 44f
+
+            // --- Totals ---
+            fun totalLine(label: String, value: String) {
+                val valueWidth = itemPaint.measureText(value)
+                canvas.withTranslation(pad, cursor) {
+                    StaticLayout.Builder
+                        .obtain(label, 0, label.length, artistPaint, (contentWidth - valueWidth - 24f).toInt().coerceAtLeast(1))
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setMaxLines(1)
+                        .setIncludePad(false)
+                        .build()
+                        .draw(this)
+                    withTranslation(contentWidth - valueWidth, 0f) {
+                        StaticLayout.Builder
+                            .obtain(value, 0, value.length, itemPaint, valueWidth.toInt())
+                            .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+                            .setMaxLines(1)
+                            .setIncludePad(false)
+                            .build()
+                            .draw(this)
+                    }
+                }
+                cursor += 48f
+            }
+
+            totalLine(context.getString(R.string.receipt_total_songs), numberFormat.format(uniqueSongCount))
+            totalLine(context.getString(R.string.receipt_total_artists), numberFormat.format(uniqueArtistCount))
+            totalLine(context.getString(R.string.receipt_total_minutes), numberFormat.format(totalMinutes))
+            if (!topArtistName.isNullOrBlank()) {
+                totalLine(context.getString(R.string.receipt_top_artist), topArtistName)
+            }
+
+            cursor += 16f
+            dashedSeparator()
+            cursor += 64f
+
+            // --- Barcode footer (stable for a given date) ---
+            val barSeed = (periodLabel + dateLabel).hashCode()
+            val bars = Random(barSeed)
+            var barX = pad + 40f
+            val barTop = cursor
+            val barPaint = Paint().apply { color = inkColor; isAntiAlias = false }
+            while (barX < imageWidth - pad - 40f) {
+                val barWidth = 4f + bars.nextInt(14)
+                canvas.drawRect(barX, barTop, barX + barWidth, barTop + 150f, barPaint)
+                barX += barWidth + 4f + bars.nextInt(10)
+            }
+            cursor += 150f + 36f
+
+            centerLine(context.getString(R.string.receipt_thanks), ink(34f))
+            cursor += 44f
+            centerLine(
+                "MUZIK - MUZIKGROUP.DEV",
+                ink(28f, face = mono, color = fadedColor),
+            )
+            cursor += 96f
+
+            val finalHeight = cursor.toInt().coerceAtMost(draftHeight)
+            Bitmap.createBitmap(draft, 0, 0, imageWidth, finalHeight)
         }
 }

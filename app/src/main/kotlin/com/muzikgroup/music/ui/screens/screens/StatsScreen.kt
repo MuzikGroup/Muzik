@@ -5,6 +5,8 @@
 
 package com.muzikgroup.music.ui.screens
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -91,11 +93,14 @@ import com.muzikgroup.music.ui.menu.ArtistMenu
 import com.muzikgroup.music.ui.menu.SongMenu
 import com.muzikgroup.music.ui.utils.backToMain
 import com.muzikgroup.music.utils.joinByBullet
+import com.muzikgroup.music.utils.ComposeToImage
 import com.muzikgroup.music.utils.makeTimeString
 import com.muzikgroup.music.utils.rememberPreference
 import com.muzikgroup.music.viewmodels.StatsViewModel
+import com.muzikgroup.music.constants.StatPeriod
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -189,6 +194,96 @@ fun StatsScreen(
         }
 
     val coroutineScope = rememberCoroutineScope()
+
+    var isGeneratingReceipt by rememberSaveable { mutableStateOf(false) }
+
+    fun statsPeriodLabel(): String =
+        when (viewModel.selectedOption.value) {
+            OptionStats.WEEKS ->
+                if (viewModel.indexChips.value == 0) {
+                    context.getString(R.string.stats_period_this_week)
+                } else {
+                    context.getString(R.string.stats_period_last_n_weeks, viewModel.indexChips.value + 1)
+                }
+
+            OptionStats.MONTHS ->
+                if (viewModel.indexChips.value == 0) {
+                    context.getString(R.string.stats_period_this_month)
+                } else {
+                    context.getString(R.string.stats_period_last_n_months, viewModel.indexChips.value + 1)
+                }
+
+            OptionStats.YEARS ->
+                if (viewModel.indexChips.value == 0) {
+                    context.getString(R.string.stats_period_this_year)
+                } else {
+                    context.getString(R.string.stats_period_last_n_years, viewModel.indexChips.value + 1)
+                }
+
+            OptionStats.CONTINUOUS ->
+                when (StatPeriod.entries.getOrElse(viewModel.indexChips.value) { StatPeriod.ALL }) {
+                    StatPeriod.WEEK_1 -> context.getString(R.string.stats_period_this_week)
+                    StatPeriod.MONTH_1 -> context.getString(R.string.stats_period_this_month)
+                    StatPeriod.MONTH_3 -> context.getString(R.string.stats_period_three_months)
+                    StatPeriod.MONTH_6 -> context.getString(R.string.stats_period_six_months)
+                    StatPeriod.YEAR_1 -> context.getString(R.string.stats_period_this_year)
+                    StatPeriod.ALL -> context.getString(R.string.stats_period_all_time)
+                }
+        }
+
+    val onShareReceipt: () -> Unit = {
+        if (!isGeneratingReceipt && orderedMostPlayedSongs.isNotEmpty()) {
+            isGeneratingReceipt = true
+            coroutineScope.launch {
+                try {
+                    val topSongs =
+                        orderedMostPlayedSongs.take(8).map { statsSong ->
+                            Triple(
+                                statsSong.title,
+                                statsSong.artistName
+                                    ?: statsSong.artists.joinToString(", ") { it.name },
+                                statsSong.songCountListened,
+                            )
+                        }
+                    val image =
+                        ComposeToImage.createReceiptImage(
+                            context = context,
+                            periodLabel = statsPeriodLabel(),
+                            dateLabel = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
+                            topSongs = topSongs,
+                            uniqueSongCount = orderedMostPlayedSongs.size,
+                            uniqueArtistCount = allArtists.size,
+                            totalMinutes = orderedMostPlayedSongs.sumOf { it.timeListened ?: 0L } / 60000,
+                            topArtistName = allArtists.firstOrNull()?.artist?.name,
+                        )
+                    val uri =
+                        ComposeToImage.saveBitmapAsFile(
+                            context,
+                            image,
+                            "receipt_${System.currentTimeMillis()}",
+                        )
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            },
+                            context.getString(R.string.listening_receipt),
+                        ),
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.failed_to_create_image, e.message),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } finally {
+                    isGeneratingReceipt = false
+                }
+            }
+        }
+    }
     val lazyListState = rememberLazyListState()
     val selectedOption by viewModel.selectedOption.collectAsStateWithLifecycle()
 
@@ -772,6 +867,15 @@ fun StatsScreen(
                     Icon(
                         painter = painterResource(R.drawable.search),
                         contentDescription = "Search Button",
+                    )
+                }
+                IconButton(
+                    enabled = !isGeneratingReceipt && orderedMostPlayedSongs.isNotEmpty(),
+                    onClick = onShareReceipt,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.receipt),
+                        contentDescription = stringResource(R.string.listening_receipt),
                     )
                 }
                 IconButton(
