@@ -24,6 +24,9 @@
     <string name="account">Account</string>
     <string name="quick_picks">Quick picks</string>
     <string name="quick_picks_empty">Listen to songs to generate your quick picks</string>
+    <string name="daily_mixes">Daily Mixes</string>
+    <string name="daily_mix_n">Daily Mix %1$d</string>
+    <string name="daily_mix_song_count">%1$d songs</string>
     <string name="forgotten_favorites">Forgotten favorites</string>
     <string name="on_repeat">On repeat</string>
     <string name="keep_listening">Keep listening</string>

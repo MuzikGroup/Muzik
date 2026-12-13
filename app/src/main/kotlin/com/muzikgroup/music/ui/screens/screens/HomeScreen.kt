@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -164,6 +165,7 @@ import com.muzikgroup.music.utils.makeTimeString
 import com.muzikgroup.music.utils.rememberEnumPreference
 import com.muzikgroup.music.utils.rememberPreference
 import com.muzikgroup.music.viewmodels.CommunityPlaylistItem
+import com.muzikgroup.music.viewmodels.DailyMix
 import com.muzikgroup.music.viewmodels.HomeViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -179,6 +181,8 @@ sealed class HomeSection(
     data object SpeedDial : HomeSection("speed_dial", 100)
 
     data object QuickPicks : HomeSection("quick_picks", 90)
+
+    data object DailyMixes : HomeSection("daily_mixes", 88)
 
     data object DailyDiscover : HomeSection("daily_discover", 80)
 
@@ -497,6 +501,137 @@ fun CommunityPlaylistCard(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
+fun DailyMixCard(
+    mix: DailyMix,
+    title: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    onPlayClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = isSystemInDarkTheme()
+
+    val containerColor =
+        if (isDark) {
+            MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        }
+
+    Card(
+        modifier = modifier.width(160.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = containerColor,
+            ),
+        shape = RoundedCornerShape(16.dp),
+        onClick = onClick,
+    ) {
+        Column {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.weight(1f)) {
+                        AsyncImage(
+                            model = mix.artworks.getOrNull(0)?.resize(200, 200),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                        )
+                        AsyncImage(
+                            model = mix.artworks.getOrNull(1)?.resize(200, 200),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                        )
+                    }
+                    Row(modifier = Modifier.weight(1f)) {
+                        AsyncImage(
+                            model = mix.artworks.getOrNull(2)?.resize(200, 200),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                        )
+                        AsyncImage(
+                            model = mix.artworks.getOrNull(3)?.resize(200, 200),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                                ),
+                            ),
+                )
+
+                IconButton(
+                    onClick = onPlayClick,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.play),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                )
+                Text(
+                    text = stringResource(R.string.daily_mix_song_count, mix.songs.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
 fun DailyDiscoverCard(
     dailyDiscover: com.muzikgroup.music.viewmodels.DailyDiscoverItem,
     onClick: () -> Unit,
@@ -646,6 +781,7 @@ fun HomeScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
     val quickPicks by viewModel.quickPicks.collectAsStateWithLifecycle()
+    val dailyMixes by viewModel.dailyMixes.collectAsStateWithLifecycle()
     val forgottenFavorites by viewModel.forgottenFavorites.collectAsStateWithLifecycle()
     val onRepeat by viewModel.onRepeat.collectAsStateWithLifecycle()
     val keepListening by viewModel.keepListening.collectAsStateWithLifecycle()
@@ -1017,6 +1153,7 @@ fun HomeScreen(
             selectedChip,
             speedDialItems,
             quickPicks,
+            dailyMixes,
             dailyDiscover,
             keepListening,
             accountPlaylists,
@@ -1032,6 +1169,7 @@ fun HomeScreen(
 
             if (!chipActive && speedDialItems.isNotEmpty()) list.add(HomeSection.SpeedDial)
             if (!chipActive && quickPicks?.isNotEmpty() == true) list.add(HomeSection.QuickPicks)
+            if (!chipActive && dailyMixes?.isNotEmpty() == true) list.add(HomeSection.DailyMixes)
             if (!chipActive && communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
             if (!chipActive && dailyDiscover?.isNotEmpty() == true) list.add(HomeSection.DailyDiscover)
             if (!chipActive && keepListening?.isNotEmpty() == true) list.add(HomeSection.KeepListening)
@@ -1064,6 +1202,7 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.SpeedDial,
                             HomeSection.QuickPicks,
+                            HomeSection.DailyMixes,
                             HomeSection.DailyDiscover,
                             -> 500
 
@@ -1087,6 +1226,7 @@ fun HomeScreen(
                             // Range: [500-200, 500+400] = [300, 900]
                             HomeSection.SpeedDial,
                             HomeSection.QuickPicks,
+                            HomeSection.DailyMixes,
                             HomeSection.DailyDiscover,
                             -> sectionRandom.nextInt(-200, 400)
 
@@ -1110,6 +1250,7 @@ fun HomeScreen(
                     mapOf(
                         HomeSection.SpeedDial to 100,
                         HomeSection.QuickPicks to 90,
+                        HomeSection.DailyMixes to 85,
                         HomeSection.FromTheCommunity to 80,
                         HomeSection.DailyDiscover to 70,
                         HomeSection.KeepListening to 60,
@@ -1877,6 +2018,71 @@ fun HomeScreen(
                                                                 }
                                                             },
                                                         ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSection.DailyMixes -> {
+                            dailyMixes?.takeIf { it.isNotEmpty() }?.let { mixes ->
+                                item(key = "daily_mixes_title") {
+                                    val sectionTitle = stringResource(R.string.daily_mixes)
+                                    NavigationTitle(
+                                        title = sectionTitle,
+                                        onPlayAllClick =
+                                            if (!isListenTogetherGuest) {
+                                                {
+                                                    mixes.firstOrNull()?.let { first ->
+                                                        playerConnection.playQueue(
+                                                            ListQueue(
+                                                                title = sectionTitle,
+                                                                items = first.songs.distinctBy { it.id }.map { it.toMediaItem() },
+                                                            ),
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                }
+
+                                item(key = "daily_mixes_list") {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        items(
+                                            items = mixes,
+                                            key = { "daily_mix_${it.index}" },
+                                        ) { mix ->
+                                            val mixTitle = stringResource(R.string.daily_mix_n, mix.index)
+                                            DailyMixCard(
+                                                mix = mix,
+                                                title = mixTitle,
+                                                isActive = mix.songs.any { it.id == mediaMetadata?.id },
+                                                onClick = {
+                                                    if (!isListenTogetherGuest) {
+                                                        playerConnection.playQueue(
+                                                            ListQueue(
+                                                                title = mixTitle,
+                                                                items = mix.songs.distinctBy { it.id }.shuffled().map { it.toMediaItem() },
+                                                            ),
+                                                        )
+                                                    }
+                                                },
+                                                onPlayClick = {
+                                                    if (!isListenTogetherGuest) {
+                                                        playerConnection.playQueue(
+                                                            ListQueue(
+                                                                title = mixTitle,
+                                                                items = mix.songs.distinctBy { it.id }.map { it.toMediaItem() },
+                                                            ),
+                                                        )
+                                                    }
+                                                },
                                             )
                                         }
                                     }

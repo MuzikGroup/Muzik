@@ -50,6 +50,7 @@ import com.muzikgroup.music.db.entities.SkipRecord
 import com.muzikgroup.music.db.entities.SmartPlaylistEntity
 import com.muzikgroup.music.db.entities.Song
 import com.muzikgroup.music.db.entities.SongEventAggregate
+import com.muzikgroup.music.db.entities.TopArtistPlays
 import com.muzikgroup.music.db.entities.SongAlbumMap
 import com.muzikgroup.music.db.entities.SongArtistMap
 import com.muzikgroup.music.db.entities.SongEntity
@@ -323,6 +324,23 @@ interface DatabaseDao {
     fun artistSongsPreview(
         artistId: String,
         previewSize: Int = 3,
+    ): Flow<List<Song>>
+
+    // In-library songs of an artist, most recently added first, used by Daily Mixes.
+    @Transaction
+    @Query(
+        """
+        SELECT song.*
+        FROM song_artist_map
+        JOIN song ON song.id = song_artist_map.songId
+        WHERE artistId = :artistId AND inLibrary IS NOT NULL
+        ORDER BY inLibrary DESC
+        LIMIT :limit
+        """,
+    )
+    fun artistSongsInLibrary(
+        artistId: String,
+        limit: Int = 100,
     ): Flow<List<Song>>
 
     @Transaction
@@ -1528,6 +1546,24 @@ interface DatabaseDao {
         """,
     )
     fun songEventAggregates(): Flow<List<SongEventAggregate>>
+
+    // Most-listened artists in a time window, used by on-device Daily Mixes.
+    @Query(
+        """
+        SELECT sam.artistId AS artistId, COUNT(*) AS playCount, SUM(e.playTime) AS playTime
+        FROM event e
+        JOIN song_artist_map sam ON sam.songId = e.songId
+        WHERE e.timestamp > :fromTimeStamp AND e.timestamp <= :toTimeStamp
+        GROUP BY sam.artistId
+        ORDER BY playTime DESC
+        LIMIT :limit
+        """,
+    )
+    fun topArtistsByPlays(
+        fromTimeStamp: LocalDateTime,
+        toTimeStamp: LocalDateTime,
+        limit: Int = 6,
+    ): Flow<List<TopArtistPlays>>
 
     // Skip records (manual next/prev before the song qualified as a full listen).
     @Query("SELECT * FROM skip_record")
