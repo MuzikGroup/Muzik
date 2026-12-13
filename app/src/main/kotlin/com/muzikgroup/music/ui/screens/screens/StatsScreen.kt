@@ -97,7 +97,6 @@ import com.muzikgroup.music.utils.ComposeToImage
 import com.muzikgroup.music.utils.makeTimeString
 import com.muzikgroup.music.utils.rememberPreference
 import com.muzikgroup.music.viewmodels.StatsViewModel
-import com.muzikgroup.music.constants.StatPeriod
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -232,12 +231,12 @@ fun StatsScreen(
         }
 
     val onShareReceipt: () -> Unit = {
-        if (!isGeneratingReceipt && orderedMostPlayedSongs.isNotEmpty()) {
+        if (!isGeneratingReceipt && mostPlayedSongsStats.isNotEmpty()) {
             isGeneratingReceipt = true
             coroutineScope.launch {
                 try {
                     val topSongs =
-                        orderedMostPlayedSongs.take(8).map { statsSong ->
+                        mostPlayedSongsStats.take(8).map { statsSong ->
                             Triple(
                                 statsSong.title,
                                 statsSong.artistName
@@ -251,9 +250,9 @@ fun StatsScreen(
                             periodLabel = statsPeriodLabel(),
                             dateLabel = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
                             topSongs = topSongs,
-                            uniqueSongCount = orderedMostPlayedSongs.size,
+                            uniqueSongCount = mostPlayedSongsStats.size,
                             uniqueArtistCount = allArtists.size,
-                            totalMinutes = orderedMostPlayedSongs.sumOf { it.timeListened ?: 0L } / 60000,
+                            totalMinutes = mostPlayedSongsStats.sumOf { it.timeListened ?: 0L } / 60000,
                             topArtistName = allArtists.firstOrNull()?.artist?.name,
                         )
                     val uri =
@@ -870,8 +869,9 @@ fun StatsScreen(
                     )
                 }
                 IconButton(
-                    enabled = !isGeneratingReceipt && orderedMostPlayedSongs.isNotEmpty(),
+                    enabled = !isGeneratingReceipt && mostPlayedSongsStats.isNotEmpty(),
                     onClick = onShareReceipt,
+                    onLongClick = onShareReceipt,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.receipt),
