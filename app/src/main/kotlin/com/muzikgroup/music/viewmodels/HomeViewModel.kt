@@ -50,7 +50,9 @@ import com.muzikgroup.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -103,6 +105,20 @@ class HomeViewModel @Inject constructor(
     val homePage = MutableStateFlow<HomePage?>(null)
     val explorePage = MutableStateFlow<ExplorePage?>(null)
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
+
+    // Mood radio
+    val moodRadioGenerating = MutableStateFlow<MoodPreset?>(null)
+    val moodRadioReady =
+        MutableSharedFlow<Pair<MoodPreset, List<SongItem>>>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    val moodRadioError =
+        MutableSharedFlow<Unit>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
 
@@ -286,6 +302,33 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
+
+    /** Generates and emits a mood radio queue for [mood]. */
+    fun startMoodRadio(mood: MoodPreset) {
+        if (moodRadioGenerating.value != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            moodRadioGenerating.value = mood
+            try {
+                val songs =
+                    MoodRadioGenerator.generate(
+                        context = context,
+                        database = database,
+                        mood = mood,
+                    )
+                if (songs.isEmpty()) {
+                    moodRadioError.tryEmit(Unit)
+                } else {
+                    moodRadioReady.tryEmit(mood to songs)
+                }
+            } catch (e: Exception) {
+                reportException(e)
+                moodRadioError.tryEmit(Unit)
+            } finally {
+                moodRadioGenerating.value = null
+            }
+        }
+    }
+
     // Track last processed cookie to avoid unnecessary updates
     private var lastProcessedCookie: String? = null
     // Track if we're currently processing account data

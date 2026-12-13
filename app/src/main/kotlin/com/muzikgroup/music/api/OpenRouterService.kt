@@ -268,4 +268,110 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
             }
             return@withContext Result.failure(Exception("Max retries exceeded"))
         }
+
+    /**
+     * Generic single-shot chat completion. Used by features that need open
+     * text output (e.g. mood radio query generation). Returns the raw
+     * message content; callers own prompt design and JSON parsing.
+     */
+    suspend fun chat(
+        systemPrompt: String,
+        userPrompt: String,
+        apiKey: String,
+        baseUrl: String,
+        model: String,
+        maxTokens: Int = 600,
+        temperature: Double = 0.9,
+        maxRetries: Int = 2,
+    ): Result<String> =
+        withContext(Dispatchers.IO) {
+            var currentAttempt = 0
+            while (currentAttempt < maxRetries) {
+                try {
+                    val messages =
+                        JSONArray().apply {
+                            put(
+                                JSONObject().apply {
+                                    put("role", "system")
+                                    put("content", systemPrompt)
+                                },
+                            )
+                            put(
+                                JSONObject().apply {
+                                    put("role", "user")
+                                    put("content", userPrompt)
+                                },
+                            )
+                        }
+
+                    val jsonBody =
+                        JSONObject().apply {
+                            if (model.isNotBlank()) {
+                                put("model", model)
+                            }
+                            put("messages", messages)
+                            put("temperature", temperature)
+                            put("max_tokens", maxTokens)
+                        }
+
+                    val request =
+                        Request
+                            .Builder()
+                            .url(baseUrl.ifBlank { "https://openrouter.ai/api/v1/chat/completions" })
+                            .apply {
+                                if (apiKey.isNotBlank()) {
+                                    addHeader("Authorization", "Bearer ${apiKey.trim()}")
+                                }
+                            }.addHeader("Content-Type", "application/json")
+                            .addHeader("HTTP-Referer", "https://github.com/MuzikGroup/Muzik")
+                            .addHeader("X-Title", "Muzik")
+                            .post(jsonBody.toString().toRequestBody(JSON))
+                            .build()
+
+                    val response = client.newCall(request).execute()
+                    val responseBody = response.body?.string()
+
+                    if (!response.isSuccessful) {
+                        if (response.code >= 500) {
+                            currentAttempt++
+                            kotlinx.coroutines.delay(1000L * currentAttempt)
+                            continue
+                        }
+                        val errorMsg =
+                            try {
+                                JSONObject(responseBody ?: "").optJSONObject("error")?.optString("message")
+                                    ?: "HTTP ${response.code}: ${response.message}"
+                            } catch (e: Exception) {
+                                "HTTP ${response.code}: ${response.message}"
+                            }
+                        return@withContext Result.failure(Exception(errorMsg))
+                    }
+
+                    if (responseBody == null) {
+                        currentAttempt++
+                        continue
+                    }
+
+                    val content =
+                        JSONObject(responseBody)
+                            .optJSONArray("choices")
+                            ?.getJSONObject(0)
+                            ?.optJSONObject("message")
+                            ?.optString("content")
+
+                    if (content.isNullOrBlank()) {
+                        currentAttempt++
+                        continue
+                    }
+                    return@withContext Result.success(content)
+                } catch (e: Exception) {
+                    currentAttempt++
+                    if (currentAttempt >= maxRetries) {
+                        return@withContext Result.failure(e)
+                    }
+                    kotlinx.coroutines.delay(1000L * currentAttempt)
+                }
+            }
+            return@withContext Result.failure(Exception("Max retries exceeded"))
+        }
 }

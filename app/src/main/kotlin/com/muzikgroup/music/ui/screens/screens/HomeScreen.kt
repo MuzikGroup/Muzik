@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -166,6 +167,8 @@ import com.muzikgroup.music.utils.rememberEnumPreference
 import com.muzikgroup.music.utils.rememberPreference
 import com.muzikgroup.music.viewmodels.CommunityPlaylistItem
 import com.muzikgroup.music.viewmodels.DailyMix
+import com.muzikgroup.music.viewmodels.MoodPreset
+import com.muzikgroup.music.viewmodels.MoodPresets
 import com.muzikgroup.music.viewmodels.HomeViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -173,6 +176,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.random.Random
+
+/** Localized display label for a mood id. */
+@Composable
+fun moodLabel(moodId: String): String = stringResource(moodLabelRes(moodId))
+
+fun moodLabelRes(moodId: String): Int =
+    when (moodId) {
+        "chill" -> R.string.mood_chill
+        "focus" -> R.string.mood_focus
+        "workout" -> R.string.mood_workout
+        "party" -> R.string.mood_party
+        "morning" -> R.string.mood_morning
+        "sleep" -> R.string.mood_sleep
+        "melancholy" -> R.string.mood_melancholy
+        "romantic" -> R.string.mood_romantic
+        "energize" -> R.string.mood_energize
+        "retro" -> R.string.mood_retro
+        "discover" -> R.string.mood_discover
+        "evening" -> R.string.mood_evening
+        else -> R.string.mood_radio
+    }
 
 sealed class HomeSection(
     val id: String,
@@ -183,6 +207,8 @@ sealed class HomeSection(
     data object QuickPicks : HomeSection("quick_picks", 90)
 
     data object DailyMixes : HomeSection("daily_mixes", 88)
+
+    data object MoodRadio : HomeSection("mood_radio", 84)
 
     data object DailyDiscover : HomeSection("daily_discover", 80)
 
@@ -630,6 +656,63 @@ fun DailyMixCard(
     }
 }
 
+@Composable
+fun MoodRadioCard(
+    mood: MoodPreset,
+    label: String,
+    isActive: Boolean,
+    isBusy: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = isSystemInDarkTheme()
+
+    val containerColor =
+        if (isDark) {
+            MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        }
+
+    Card(
+        modifier = modifier.width(120.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = containerColor,
+            ),
+        shape = RoundedCornerShape(16.dp),
+        enabled = !isBusy,
+        onClick = onClick,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (isActive) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 3.dp,
+                )
+            } else {
+                Text(
+                    text = mood.emoji,
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DailyDiscoverCard(
@@ -782,6 +865,7 @@ fun HomeScreen(
 
     val quickPicks by viewModel.quickPicks.collectAsStateWithLifecycle()
     val dailyMixes by viewModel.dailyMixes.collectAsStateWithLifecycle()
+    val moodRadioGenerating by viewModel.moodRadioGenerating.collectAsStateWithLifecycle()
     val forgottenFavorites by viewModel.forgottenFavorites.collectAsStateWithLifecycle()
     val onRepeat by viewModel.onRepeat.collectAsStateWithLifecycle()
     val keepListening by viewModel.keepListening.collectAsStateWithLifecycle()
@@ -819,6 +903,31 @@ fun HomeScreen(
     val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
 
     LaunchedEffect(Unit) { viewModel.loadHomeData() }
+
+    // Mood radio: play the generated queue / surface failures.
+    val moodContext = LocalContext.current
+    val moodRadioFailedMessage = stringResource(R.string.mood_radio_failed)
+    LaunchedEffect(Unit) {
+        viewModel.moodRadioReady.collect { (mood, songs) ->
+            if (!isListenTogetherGuest) {
+                val label =
+                    moodContext.getString(
+                        moodLabelRes(mood.id),
+                    )
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = moodContext.getString(R.string.mood_radio_queue_title, label),
+                        items = songs.distinctBy { it.id }.shuffled().map { it.toMediaItem() },
+                    ),
+                )
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.moodRadioError.collect {
+            snackbarHostState.showSnackbar(moodRadioFailedMessage)
+        }
+    }
 
     val shouldShowWrappedCard by viewModel.showWrappedCard.collectAsStateWithLifecycle()
     val wrappedState by viewModel.wrappedManager.state.collectAsStateWithLifecycle()
@@ -1170,6 +1279,7 @@ fun HomeScreen(
             if (!chipActive && speedDialItems.isNotEmpty()) list.add(HomeSection.SpeedDial)
             if (!chipActive && quickPicks?.isNotEmpty() == true) list.add(HomeSection.QuickPicks)
             if (!chipActive && dailyMixes?.isNotEmpty() == true) list.add(HomeSection.DailyMixes)
+            if (!chipActive) list.add(HomeSection.MoodRadio)
             if (!chipActive && communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
             if (!chipActive && dailyDiscover?.isNotEmpty() == true) list.add(HomeSection.DailyDiscover)
             if (!chipActive && keepListening?.isNotEmpty() == true) list.add(HomeSection.KeepListening)
@@ -1203,6 +1313,7 @@ fun HomeScreen(
                             HomeSection.SpeedDial,
                             HomeSection.QuickPicks,
                             HomeSection.DailyMixes,
+                            HomeSection.MoodRadio,
                             HomeSection.DailyDiscover,
                             -> 500
 
@@ -1227,6 +1338,7 @@ fun HomeScreen(
                             HomeSection.SpeedDial,
                             HomeSection.QuickPicks,
                             HomeSection.DailyMixes,
+                            HomeSection.MoodRadio,
                             HomeSection.DailyDiscover,
                             -> sectionRandom.nextInt(-200, 400)
 
@@ -1251,6 +1363,7 @@ fun HomeScreen(
                         HomeSection.SpeedDial to 100,
                         HomeSection.QuickPicks to 90,
                         HomeSection.DailyMixes to 85,
+                        HomeSection.MoodRadio to 84,
                         HomeSection.FromTheCommunity to 80,
                         HomeSection.DailyDiscover to 70,
                         HomeSection.KeepListening to 60,
@@ -2085,6 +2198,39 @@ fun HomeScreen(
                                                 },
                                             )
                                         }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSection.MoodRadio -> {
+                            item(key = "mood_radio_title") {
+                                NavigationTitle(
+                                    title = stringResource(R.string.mood_radio),
+                                    onPlayAllClick = null,
+                                )
+                            }
+
+                            item(key = "mood_radio_list") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    items(
+                                        items = MoodPresets.all,
+                                        key = { "mood_${it.id}" },
+                                    ) { mood ->
+                                        MoodRadioCard(
+                                            mood = mood,
+                                            label = moodLabel(mood.id),
+                                            isActive = moodRadioGenerating?.id == mood.id,
+                                            isBusy = moodRadioGenerating != null,
+                                            onClick = {
+                                                if (!isListenTogetherGuest) {
+                                                    viewModel.startMoodRadio(mood)
+                                                }
+                                            },
+                                        )
                                     }
                                 }
                             }
