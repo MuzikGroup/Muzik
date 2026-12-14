@@ -120,6 +120,7 @@ import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.muzikgroup.music.ui.theme.PlayerColorExtractor
+import com.muzikgroup.music.ui.component.component.PopLikeIcon
 import com.muzikgroup.music.ui.component.LocalMenuState
 import com.muzikgroup.music.ui.menu.AddToPlaylistDialog
 
@@ -1156,11 +1157,10 @@ private fun FavoriteButton(
                     shape = CircleShape,
                 ).clickable { playerConnection.service.toggleLike() },
     ) {
-        Icon(
-            painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
-            contentDescription = null,
+        PopLikeIcon(
+            isFavorite = isLiked,
+            size = 20.dp,
             tint = if (isLiked) errorColor else onSurfaceColor.copy(alpha = 0.7f),
-            modifier = Modifier.size(20.dp),
         )
     }
 }

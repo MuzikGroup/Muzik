@@ -24,6 +24,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -67,6 +69,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -173,6 +176,7 @@ import com.muzikgroup.music.ui.component.ResizableIconButton
 import com.muzikgroup.music.ui.component.SquigglySlider
 import com.muzikgroup.music.ui.component.WavySlider
 import com.muzikgroup.music.ui.component.component.MuzikLoadingIndicator
+import com.muzikgroup.music.ui.component.component.PopLikeIcon
 import com.muzikgroup.music.ui.component.rememberBottomSheetState
 import com.muzikgroup.music.ui.menu.PlayerMenu
 import com.muzikgroup.music.ui.screens.settings.DarkMode
@@ -1252,17 +1256,9 @@ fun BottomSheetPlayer(
                                         ),
                                     modifier = Modifier.size(42.dp),
                                 ) {
-                                    Icon(
-                                        painter =
-                                            painterResource(
-                                                if (isFavorite) {
-                                                    R.drawable.favorite
-                                                } else {
-                                                    R.drawable.favorite_border
-                                                },
-                                            ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
+                                    PopLikeIcon(
+                                        isFavorite = isFavorite,
+                                        size = 24.dp,
                                     )
                                 }
                             }
@@ -1658,23 +1654,31 @@ fun BottomSheetPlayer(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        painter =
-                                            painterResource(
+                                    val pillPlayPauseIcon =
+                                        if (isListenTogetherGuest) {
+                                            if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                                        } else {
+                                            if (effectiveIsPlaying) R.drawable.pause else R.drawable.play
+                                        }
+                                    AnimatedContent(
+                                        targetState = pillPlayPauseIcon,
+                                        transitionSpec = {
+                                            (scaleIn(animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f)) + fadeIn()) togetherWith
+                                                (scaleOut(animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f)) + fadeOut())
+                                        },
+                                        label = "playPauseMorph",
+                                    ) { iconRes ->
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription =
                                                 if (isListenTogetherGuest) {
-                                                    if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                                                    if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
                                                 } else {
-                                                    if (effectiveIsPlaying) R.drawable.pause else R.drawable.play
+                                                    if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
                                                 },
-                                            ),
-                                        contentDescription =
-                                            if (isListenTogetherGuest) {
-                                                if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
-                                            } else {
-                                                if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
-                                            },
-                                        modifier = Modifier.size(32.dp),
-                                    )
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text =
@@ -1790,28 +1794,36 @@ fun BottomSheetPlayer(
                                         }
                                         .focusRequester(focusRequester),
                             ) {
-                                Image(
-                                    painter =
-                                        painterResource(
-                                            if (isListenTogetherGuest) {
-                                                if (isMuted) R.drawable.volume_off else R.drawable.volume_up
-                                            } else if (playbackState ==
-                                                STATE_ENDED
-                                            ) {
-                                                R.drawable.replay
-                                            } else if (effectiveIsPlaying) {
-                                                R.drawable.pause
-                                            } else {
-                                                R.drawable.play
-                                            },
-                                        ),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(iconButtonColor),
-                                    modifier =
-                                        Modifier
-                                            .align(Alignment.Center)
-                                            .size(36.dp),
-                                )
+                                val compactPlayPauseIcon =
+                                    if (isListenTogetherGuest) {
+                                        if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                                    } else if (playbackState ==
+                                        STATE_ENDED
+                                    ) {
+                                        R.drawable.replay
+                                    } else if (effectiveIsPlaying) {
+                                        R.drawable.pause
+                                    } else {
+                                        R.drawable.play
+                                    }
+                                AnimatedContent(
+                                    targetState = compactPlayPauseIcon,
+                                    transitionSpec = {
+                                        (scaleIn(animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f)) + fadeIn()) togetherWith
+                                            (scaleOut(animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f)) + fadeOut())
+                                    },
+                                    label = "compactPlayPauseMorph",
+                                ) { iconRes ->
+                                    Image(
+                                        painter = painterResource(iconRes),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(iconButtonColor),
+                                        modifier =
+                                            Modifier
+                                                .align(Alignment.Center)
+                                                .size(36.dp),
+                                    )
+                                }
                             }
 
                             Spacer(Modifier.width(8.dp))
@@ -1835,16 +1847,26 @@ fun BottomSheetPlayer(
                                 // For episodes, show saved state (inLibrary); for songs, show liked state
                                 val isEpisode = currentSong?.song?.isEpisode == true
                                 val isFavorite = if (isEpisode) currentSong?.song?.inLibrary != null else currentSong?.song?.liked == true
-                                ResizableIconButton(
-                                    icon = if (isFavorite) R.drawable.favorite else R.drawable.favorite_border,
-                                    color = if (isFavorite) MaterialTheme.colorScheme.error else TextBackgroundColor,
+                                Box(
                                     modifier =
                                         Modifier
                                             .size(32.dp)
                                             .padding(4.dp)
-                                            .align(Alignment.Center),
-                                    onClick = playerConnection::toggleLike,
-                                )
+                                            .align(Alignment.Center)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                indication = ripple(bounded = false),
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                onClick = playerConnection::toggleLike,
+                                            ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    PopLikeIcon(
+                                        isFavorite = isFavorite,
+                                        size = 24.dp,
+                                        tint = if (isFavorite) MaterialTheme.colorScheme.error else TextBackgroundColor,
+                                    )
+                                }
                             }
                         }
                     }

@@ -801,6 +801,7 @@ fun Queue(
                                 )
                             ) {
                                 processedDismiss = true
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 playerConnection.player.removeMediaItem(currentItem.firstPeriodIndex)
                                 dismissJob?.cancel()
                                 dismissJob =
