@@ -21,7 +21,7 @@
 
 <br/>
 
-[**Install Now**](#install-in-one-click) · [**Features**](#features) · [**Screenshots**](#screenshots) · [**Works Everywhere**](#works-everywhere) · [**FAQ**](#faq) · [**Translate**](#translations) · [**Support**](#support-the-project)
+[**Install Now**](#install-in-one-click) · [**Features**](#features) · [**Screenshots**](#screenshots) · [**Works Everywhere**](#works-everywhere) · [**Build & Contribute**](#build--contribute) · [**FAQ**](#faq) · [**Translate**](#translations) · [**Support**](#support-the-project)
 
 </div>
 
@@ -30,6 +30,22 @@
 
 > [!WARNING]
 > **Regional Restriction** — If YouTube Music is unavailable in your region, this app will not work without a **VPN or proxy** connecting to a supported region.
+
+---
+
+## Why Muzik?
+
+Muzik is an open-source YouTube Music client for people who want a focused listening experience across Android and desktop. It keeps the features listeners use most—background playback, offline downloads, synced lyrics, library sync, and Listen Together—close at hand while staying transparent about how the project is built.
+
+### Highlights
+
+- **One library, multiple devices** — use the same YouTube Music account and library across supported Android and desktop builds.
+- **Listen your way** — background playback, offline caching, queue controls, sleep timer, skip silence, normalization, equalizer, and tempo/pitch controls.
+- **Discover and sing along** — search across songs, albums, artists, videos, and playlists with live synced lyrics and quick picks.
+- **Share the moment** — join friends with real-time Listen Together sessions.
+- **Designed for everyday use** — Material 3 UI, dynamic color, dark/black themes, widgets, and a universal Android APK.
+
+Muzik is an independent third-party client. It is not affiliated with or endorsed by YouTube or Google; availability depends on YouTube Music and regional network access.
 
 ---
 
@@ -228,6 +244,63 @@ The desktop sources live in the [`desktop/`](desktop) directory (Kotlin Multipla
 </p>
 
 </div>
+
+---
+
+## <a id="build--contribute"></a>Build & Contribute
+
+Muzik welcomes contributors who improve the app, documentation, translations, accessibility, build tooling, and release quality. You do not need to work on playback internals to make a useful contribution.
+
+### Project structure
+
+| Area | What it contains |
+| --- | --- |
+| [`app/`](app) | Android application, Compose UI, playback, library, and settings |
+| [`innertube/`](innertube) | YouTube / YouTube Music API client |
+| `desktop/` | Kotlin Multiplatform and Compose Desktop sources |
+| `muzzproto/` | Protocol definitions for Listen Together |
+| `lyrics/`, scrobbling, recognition modules | Integrations that enrich playback and discovery |
+| [`fastlane/`](fastlane) | Store metadata and screenshots |
+
+### Local build
+
+**Prerequisites**
+
+- JDK 21
+- Android SDK and platform tools
+- `protoc` 3.21 or newer
+- Git with submodule support
+
+Build a FOSS debug APK from a fresh checkout:
+
+```bash
+git clone https://github.com/MuzikGroup/Muzik.git
+cd Muzik
+git submodule update --init --recursive
+cd app && bash generate_proto.sh && cd ..
+./gradlew :app:assembleFossDebug
+```
+
+The generated APK is written to `app/build/outputs/apk/foss/debug/app-foss-debug.apk`. For the complete setup notes, including the persistent debug keystore and release-only secrets, see [`development_guide.md`](development_guide.md).
+
+### Good first contributions
+
+- Improve a screen’s accessibility labels, content descriptions, or keyboard navigation.
+- Add or improve a translation through [Crowdin](https://crowdin.com/).
+- Reproduce and document an installation, playback, lyrics, or Listen Together issue.
+- Improve tests, build scripts, release notes, or developer documentation.
+- Polish UI states with a focused Compose change and before/after screenshots.
+
+### Contribution workflow
+
+1. Search [existing issues](https://github.com/MuzikGroup/Muzik/issues) and [Discussions](https://github.com/MuzikGroup/Muzik/discussions) before starting work.
+2. For a non-trivial feature, open a discussion first so the approach can be reviewed.
+3. Create a focused branch and keep each pull request small enough to review.
+4. Include reproduction steps for bug fixes and screenshots or a short recording for UI changes.
+5. Run the relevant Gradle checks locally, explain anything you could not run, and update documentation when behavior changes.
+6. Keep credentials, API keys, personal account data, and generated signing material out of commits.
+
+Please read [`AGENTS.md`](AGENTS.md) and [`development_guide.md`](development_guide.md) before making a larger change.
 
 ---
 
