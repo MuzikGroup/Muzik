@@ -1,1 +1,9 @@
 blank_issues_enabled: false
+
+contact_links:
+  - name: Ask a question or discuss a larger idea
+    url: https://github.com/MuzikGroup/Muzik/discussions
+    about: Use Discussions for setup help, design proposals, and questions before opening an issue.
+  - name: Read the developer guide
+    url: https://github.com/MuzikGroup/Muzik/blob/main/development_guide.md
+    about: Review prerequisites, local build steps, and release-only configuration first.

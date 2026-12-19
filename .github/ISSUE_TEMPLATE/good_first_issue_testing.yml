@@ -1,0 +1,76 @@
+name: Good first issue — Testing or reproduction
+description: Turn a reproducible behavior into a small test, fixture, or diagnostic improvement
+title: "[Good first issue] "
+labels: ["good first issue", testing]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reproducers and test improvements are valuable contributions, especially for playback, downloads, lyrics, and Listen Together.
+
+        Do not attach account data, API keys, private playlists, or unredacted personal logs.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched existing issues and discussions for a duplicate.
+          required: true
+        - label: I can reproduce the behavior or explain why the test is currently missing.
+          required: true
+        - label: I removed credentials, account identifiers, and private media from examples or logs.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Playback or queue
+        - Downloads or offline mode
+        - Search, library, or account sync
+        - Lyrics or scrobbling
+        - Listen Together
+        - Android build or release tooling
+        - Desktop build or release tooling
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Reproduction or missing-test scenario
+      description: Give the smallest set of steps, inputs, and expected result.
+      placeholder: |
+        1. Start with ...
+        2. Open ...
+        3. Observe ...
+        Expected: ...
+        Actual or untested: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_change
+    attributes:
+      label: Proposed contribution
+      description: What test, fixture, diagnostic, or documentation change would make this reliable?
+      placeholder: |
+        Add a regression test around ... using a deterministic fixture.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include only relevant, non-sensitive details.
+      placeholder: |
+        Muzik version:
+        Android/Desktop version:
+        Device or emulator:
+        Build variant:
+    validations:
+      required: true
