@@ -1,0 +1,76 @@
+name: Good first issue — Accessibility or UI polish
+description: Propose a small, focused improvement to Muzik’s Compose UI or accessibility
+title: "[Good first issue] "
+labels: ["good first issue", accessibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Small UI improvements are a great way to make a first contribution to Muzik.
+
+        Please propose one screen or one interaction at a time. Include screenshots or a short recording when the visual result matters.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched existing issues and discussions for a duplicate.
+          required: true
+        - label: I can reproduce or inspect the current behavior locally.
+          required: true
+        - label: I will test the change in both light and dark themes when relevant.
+          required: true
+
+  - type: input
+    id: screen
+    attributes:
+      label: Screen or component
+      description: Name the screen, route, or Compose component.
+      placeholder: "Example: Player screen — queue button"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: improvement_type
+    attributes:
+      label: Improvement type
+      options:
+        - Content description or screen-reader support
+        - Focus, touch target, or keyboard navigation
+        - Contrast, typography, or theme behavior
+        - Layout, spacing, or responsive UI polish
+        - Loading, empty, or error state
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: current_behavior
+    attributes:
+      label: Current behavior
+      description: What does a user see or experience today?
+      placeholder: |
+        The button has no content description and is difficult to identify with TalkBack.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_change
+    attributes:
+      label: Proposed change
+      description: Describe a small, reviewable change and any design constraints.
+      placeholder: |
+        Add a concise content description and preserve the existing visual layout.
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification plan
+      description: List the device, theme, accessibility service, or screenshots you will use to verify the change.
+      placeholder: |
+        Test on Android 12 emulator in light and dark themes with TalkBack enabled.
+    validations:
+      required: true

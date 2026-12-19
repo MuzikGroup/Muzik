@@ -1,0 +1,69 @@
+name: Good first issue — Documentation or translation
+description: Propose a small documentation, copy, or translation improvement
+title: "[Good first issue] "
+labels: ["good first issue", documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make Muzik easier to understand and use.
+
+        Keep this proposal focused on one small improvement. For a larger feature or redesign, start a [Discussion](https://github.com/MuzikGroup/Muzik/discussions) first.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched existing issues and discussions for a duplicate.
+          required: true
+        - label: I can keep this change focused enough for one pull request.
+          required: true
+        - label: I will not include private data, credentials, or copyrighted material.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Where would this improvement help most?
+      options:
+        - README or user guide
+        - Developer documentation
+        - In-app copy or accessibility text
+        - Translation or localization
+        - Release notes or store metadata
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is unclear or missing?
+      description: Link to the page, screen, string, or file and describe the problem.
+      placeholder: |
+        The installation section does not explain ...
+        Link or path: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_change
+    attributes:
+      label: Proposed change
+      description: Describe the smallest useful improvement.
+      placeholder: |
+        Add a short example that shows ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: validation
+    attributes:
+      label: How will you verify it?
+      description: Explain how a reviewer can check the result.
+      placeholder: |
+        Check the rendered Markdown link and read the steps as a new user.
+    validations:
+      required: true
